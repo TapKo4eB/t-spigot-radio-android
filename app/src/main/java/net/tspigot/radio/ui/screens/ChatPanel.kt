@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.DragInteraction
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,6 +33,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -271,13 +273,20 @@ fun ChatPanel(
 
             Spacer(modifier = Modifier.weight(1f))
 
-            IconButton(
-                onClick = onToggleTts,
-                modifier = Modifier.size(24.dp)
+            Box(
+                modifier = Modifier
+                    .size(24.dp)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = ripple(bounded = false, radius = 16.dp),
+                        onClick = onToggleTts
+                    ),
+                contentAlignment = Alignment.Center
             ) {
                 Icon(
                     painter = painterResource(R.drawable.text_to_speech),
                     contentDescription = stringResource(R.string.content_desc_tts_toggle),
+                    modifier = Modifier.size(18.dp),
                     tint = if (state.isTtsEnabled) {
                         MaterialTheme.colorScheme.primary
                     } else {
