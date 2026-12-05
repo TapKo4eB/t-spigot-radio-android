@@ -34,6 +34,9 @@ object ChatRepository {
     private val _resetCount = MutableStateFlow(0L)
     val resetCount: StateFlow<Long> = _resetCount.asStateFlow()
 
+    private val _isTtsEnabled = MutableStateFlow(false)
+    val isTtsEnabled: StateFlow<Boolean> = _isTtsEnabled.asStateFlow()
+
     private var socket: WebSocket? = null
     private var sentName: String? = null
     private var reconnectJob: Job? = null
@@ -45,9 +48,10 @@ object ChatRepository {
     private var appContext: Context? = null
 
     fun start(context: Context) {
+        appContext = context.applicationContext
+        _isTtsEnabled.value = AppSettings.getTtsEnabled(context)
         if (isStarted) return
         isStarted = true
-        appContext = context.applicationContext
         ttsHelper = ChatTtsHelper(context.applicationContext)
 
         scope.launch {
@@ -58,8 +62,7 @@ object ChatRepository {
                     _resetCount.update { it + 1 }
                 }
 
-                val ctx = appContext
-                if (ctx != null && AppSettings.getTtsEnabled(ctx) && batch.newLiveMessages.isNotEmpty()) {
+                if (_isTtsEnabled.value && batch.newLiveMessages.isNotEmpty()) {
                     batch.newLiveMessages.forEach { ttsHelper?.speakMessage(it) }
                 }
             }
@@ -77,6 +80,18 @@ object ChatRepository {
         socket = null
         ttsHelper?.shutdown()
         ttsHelper = null
+    }
+
+    fun setTtsEnabled(context: Context, enabled: Boolean) {
+        AppSettings.setTtsEnabled(context, enabled)
+        _isTtsEnabled.value = enabled
+        if (!enabled) {
+            stopTtsSpeech()
+        }
+    }
+
+    fun toggleTts(context: Context) {
+        setTtsEnabled(context, !_isTtsEnabled.value)
     }
 
     fun stopTtsSpeech() {

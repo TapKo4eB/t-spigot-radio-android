@@ -134,12 +134,7 @@ class PlaybackService : MediaSessionService() {
                 args: Bundle
             ): ListenableFuture<SessionResult> {
                 if (customCommand.customAction == ACTION_TOGGLE_TTS) {
-                    val newTtsState = !AppSettings.getTtsEnabled(this@PlaybackService)
-                    AppSettings.setTtsEnabled(this@PlaybackService, newTtsState)
-                    if (!newTtsState) {
-                        ChatRepository.stopTtsSpeech()
-                    }
-                    updateNotificationCustomLayout()
+                    ChatRepository.toggleTts(this@PlaybackService)
                     return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
                 }
                 return super.onCustomCommand(session, controller, customCommand, args)
@@ -152,6 +147,12 @@ class PlaybackService : MediaSessionService() {
             .build()
 
         updateNotificationCustomLayout()
+
+        serviceScope.launch {
+            ChatRepository.isTtsEnabled.collect {
+                updateNotificationCustomLayout()
+            }
+        }
 
         trackJob = serviceScope.launch {
             while (isActive) {
