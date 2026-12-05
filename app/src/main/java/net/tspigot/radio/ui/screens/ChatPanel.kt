@@ -284,7 +284,9 @@ fun ChatPanel(
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    painter = painterResource(R.drawable.text_to_speech),
+                    painter = painterResource(
+                        if (state.isTtsEnabled) R.drawable.text_to_speech else R.drawable.text_to_speech_off
+                    ),
                     contentDescription = stringResource(R.string.content_desc_tts_toggle),
                     modifier = Modifier.size(18.dp),
                     tint = if (state.isTtsEnabled) {
