@@ -8,7 +8,6 @@ import androidx.activity.viewModels
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.getValue
-import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import net.tspigot.radio.ui.screens.PlayerScreen
 import net.tspigot.radio.ui.theme.TSpigotRadioTheme
@@ -24,9 +23,6 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
 
         enableEdgeToEdge()
-
-        WindowCompat.getInsetsController(window, window.decorView)
-            .isAppearanceLightStatusBars = false
 
         setContent {
             val playerState by playerViewModel.uiState.collectAsStateWithLifecycle()
