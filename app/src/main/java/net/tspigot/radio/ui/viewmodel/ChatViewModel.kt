@@ -42,6 +42,11 @@ class ChatViewModel(
             }
         }
         viewModelScope.launch {
+            ChatRepository.isTtsEnabled.collect { enabled ->
+                _uiState.update { it.copy(isTtsEnabled = enabled) }
+            }
+        }
+        viewModelScope.launch {
             ChatRepository.receivedCount.collect { count ->
                 _uiState.update {
                     it.copy(
@@ -64,12 +69,7 @@ class ChatViewModel(
     }
 
     fun toggleTts() {
-        val newValue = !_uiState.value.isTtsEnabled
-        AppSettings.setTtsEnabled(getApplication(), newValue)
-        _uiState.update { it.copy(isTtsEnabled = newValue) }
-        if (!newValue) {
-            ChatRepository.stopTtsSpeech()
-        }
+        ChatRepository.toggleTts(getApplication())
     }
 
     fun updateInput(input: String) {
