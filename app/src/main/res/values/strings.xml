@@ -32,6 +32,8 @@
     <string name="content_desc_liked">Liked</string>
     <string name="content_desc_like">Like</string>
     <string name="content_desc_scroll_to_bottom">Scroll to bottom</string>
+    <string name="content_desc_expand_chat">Expand chat</string>
+    <string name="content_desc_collapse_chat">Collapse chat</string>
 
     <string name="label_say_something">Say something</string>
     <string name="settings_group_chat">Chat</string>
