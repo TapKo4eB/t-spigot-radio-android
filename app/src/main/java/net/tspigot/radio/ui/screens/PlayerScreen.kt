@@ -60,6 +60,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
@@ -357,7 +358,7 @@ fun PlayerScreen(
                     ) {
                         Icon(
                             painter = painterResource(id = R.drawable.settings),
-                            contentDescription = "Settings"
+                            contentDescription = stringResource(R.string.title_settings)
                         )
                     }
 
@@ -370,7 +371,7 @@ fun PlayerScreen(
                     ) {
                         Icon(
                             painter = painterResource(id = R.drawable.music_history),
-                            contentDescription = "History"
+                            contentDescription = stringResource(R.string.title_history)
                         )
                     }
 
@@ -383,7 +384,7 @@ fun PlayerScreen(
                     ) {
                         Icon(
                             painter = painterResource(id = R.drawable.bookmarks),
-                            contentDescription = "Bookmarks"
+                            contentDescription = stringResource(R.string.title_activity_bookmarks)
                         )
                     }
                 }
@@ -413,9 +414,9 @@ fun PlayerScreen(
                     ) {
                         Text(
                             text = when {
-                                !state.connected -> "Connecting..."
-                                userWantsPlaying -> "Pause"
-                                else -> "Play"
+                                !state.connected -> stringResource(R.string.action_connecting)
+                                userWantsPlaying -> stringResource(R.string.action_pause)
+                                else -> stringResource(R.string.action_play)
                             }
                         )
                     }
@@ -437,7 +438,11 @@ fun PlayerScreen(
                                         R.drawable.favorite
                                     }
                                 ),
-                                contentDescription = if (isFavorited) "Liked" else "Like"
+                                contentDescription = if (isFavorited) {
+                                    stringResource(R.string.content_desc_liked)
+                                } else {
+                                    stringResource(R.string.content_desc_like)
+                                }
                             )
                         }
 

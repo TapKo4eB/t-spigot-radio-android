@@ -21,7 +21,9 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.text.SimpleDateFormat
@@ -83,6 +85,7 @@ fun HistoryScreen(
 
     var menuExpandedFor by remember { mutableStateOf<String?>(null) }
 
+    val context = LocalContext.current
     val toast = rememberTimedToastController()
 
     LaunchedEffect(entries) {
@@ -97,12 +100,12 @@ fun HistoryScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("History") },
+                title = { Text(stringResource(R.string.title_history)) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(
                             painter = painterResource(R.drawable.arrow_back),
-                            contentDescription = "Back"
+                            contentDescription = stringResource(R.string.action_back)
                         )
                     }
                 },
@@ -115,10 +118,11 @@ fun HistoryScreen(
                                 else
                                     R.drawable.collapse_content
                             ),
-                            contentDescription = if (showAll)
-                                "Show only main track types"
-                            else
-                                "Show all track types"
+                            contentDescription = if (showAll) {
+                                stringResource(R.string.content_desc_show_main_tracks)
+                            } else {
+                                stringResource(R.string.content_desc_show_all_tracks)
+                            }
                         )
                     }
                 }
@@ -145,7 +149,7 @@ fun HistoryScreen(
                                 IconButton(onClick = { menuExpandedFor = entryKey }) {
                                     Icon(
                                         painter = painterResource(R.drawable.more_vert),
-                                        contentDescription = "More options"
+                                        contentDescription = stringResource(R.string.content_desc_more_options)
                                     )
                                 }
                                 DropdownMenu(
@@ -153,7 +157,7 @@ fun HistoryScreen(
                                     onDismissRequest = { menuExpandedFor = null }
                                 ) {
                                     DropdownMenuItem(
-                                        text = { Text("Bookmark") },
+                                        text = { Text(stringResource(R.string.action_bookmark)) },
                                         leadingIcon = {
                                             Icon(
                                                 painter = painterResource(R.drawable.bookmark_add),
@@ -163,7 +167,12 @@ fun HistoryScreen(
                                         onClick = {
                                             menuExpandedFor = null
                                             val added = onBookmark(entry)
-                                            toast.show(if (added) "Song bookmarked" else "Song already bookmarked")
+                                            val msg = if (added) {
+                                                context.applicationContext.getString(R.string.toast_song_bookmarked)
+                                            } else {
+                                                context.applicationContext.getString(R.string.toast_song_already_bookmarked)
+                                            }
+                                            toast.show(msg)
                                         }
                                     )
                                 }
