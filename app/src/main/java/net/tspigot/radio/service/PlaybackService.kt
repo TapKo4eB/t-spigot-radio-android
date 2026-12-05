@@ -22,6 +22,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import net.tspigot.radio.AppConfig
+import net.tspigot.radio.data.ChatRepository
 import net.tspigot.radio.data.NetworkClient
 import net.tspigot.radio.data.NowPlaying
 import net.tspigot.radio.data.NowPlayingResponse
@@ -46,6 +47,8 @@ class PlaybackService : MediaSessionService() {
 
     override fun onCreate() {
         super.onCreate()
+
+        ChatRepository.start(this)
 
         val audioAttributes = AudioAttributes.Builder()
             .setUsage(C.USAGE_MEDIA)
@@ -199,6 +202,7 @@ class PlaybackService : MediaSessionService() {
 
 
     override fun onDestroy() {
+        ChatRepository.stop()
         trackJob?.cancel()
         serviceScope.cancel()
 
