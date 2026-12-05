@@ -34,6 +34,8 @@
     <string name="content_desc_scroll_to_bottom">Scroll to bottom</string>
     <string name="content_desc_expand_chat">Expand chat</string>
     <string name="content_desc_collapse_chat">Collapse chat</string>
+    <string name="content_desc_copy_bookmarks">Copy bookmarks</string>
+    <string name="action_copy_selected">Copy selected</string>
 
     <string name="label_say_something">Say something</string>
     <string name="settings_group_chat">Chat</string>
@@ -46,6 +48,8 @@
     <string name="toast_bookmarks_removed_plural">%1$d bookmarks removed</string>
     <string name="toast_song_bookmarked">Song bookmarked</string>
     <string name="toast_song_already_bookmarked">Song already bookmarked</string>
+    <string name="toast_bookmarks_copied">Bookmarks copied to clipboard</string>
+    <string name="toast_no_bookmarks_to_copy">No bookmarks to copy</string>
     <string name="selected_count_format">%1$d selected</string>
     <string name="new_message_single">1 new message</string>
     <string name="new_messages_plural">%1$d new messages</string>

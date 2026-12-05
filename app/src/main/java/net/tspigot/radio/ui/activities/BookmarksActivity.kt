@@ -1,5 +1,8 @@
 package net.tspigot.radio.ui.activities
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -110,6 +113,22 @@ fun BookmarksScreen(
         )
     }
 
+    fun copyBookmarksToClipboard(tracks: List<NowPlaying>) {
+        if (tracks.isEmpty()) {
+            toast.show(context.applicationContext.getString(R.string.toast_no_bookmarks_to_copy))
+            return
+        }
+        val text = tracks.joinToString("\n") { track ->
+            val title = track.title.orEmpty()
+            val artist = track.artist.orEmpty()
+            if (artist.isBlank()) title else "$title by $artist"
+        }
+        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        val clip = ClipData.newPlainText("Bookmarks", text)
+        clipboard.setPrimaryClip(clip)
+        toast.show(context.applicationContext.getString(R.string.toast_bookmarks_copied))
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -152,6 +171,21 @@ fun BookmarksScreen(
                                 onDismissRequest = { bulkMenuExpanded = false }
                             ) {
                                 DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.action_copy_selected)) },
+                                    leadingIcon = {
+                                        Icon(
+                                            painter = painterResource(R.drawable.copy_all),
+                                            contentDescription = null
+                                        )
+                                    },
+                                    onClick = {
+                                        bulkMenuExpanded = false
+                                        val selectedTracks = entries.filter { it.bookmarkKey() in selectedKeys }
+                                        onSelect(emptySet())
+                                        copyBookmarksToClipboard(selectedTracks)
+                                    }
+                                )
+                                DropdownMenuItem(
                                     text = { Text(stringResource(R.string.action_remove)) },
                                     leadingIcon = {
                                         Icon(
@@ -167,6 +201,13 @@ fun BookmarksScreen(
                                     }
                                 )
                             }
+                        }
+                    } else {
+                        IconButton(onClick = { copyBookmarksToClipboard(entries) }) {
+                            Icon(
+                                painter = painterResource(R.drawable.copy_all),
+                                contentDescription = stringResource(R.string.content_desc_copy_bookmarks)
+                            )
                         }
                     }
                 }
