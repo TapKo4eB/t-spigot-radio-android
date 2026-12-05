@@ -22,13 +22,13 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import net.tspigot.radio.AppConfig
+import net.tspigot.radio.data.NetworkClient
 import net.tspigot.radio.data.NowPlaying
 import net.tspigot.radio.data.NowPlayingResponse
 import net.tspigot.radio.ui.activities.MainActivity
 import net.tspigot.radio.widget.RadioWidget
+import okhttp3.Request
 import org.json.JSONArray
-import java.net.HttpURLConnection
-import java.net.URL
 import kotlin.time.Duration.Companion.seconds
 
 class PlaybackService : MediaSessionService() {
@@ -155,41 +155,37 @@ class PlaybackService : MediaSessionService() {
     }
 
     private suspend fun fetchCurrentTracks(): NowPlayingResponse = withContext(Dispatchers.IO) {
-        var connection: HttpURLConnection? = null
-
         try {
-            connection = URL("https://radio.tspigot.net/api/nowPlaying")
-                .openConnection() as HttpURLConnection
+            val request = Request.Builder()
+                .url("https://radio.tspigot.net/api/nowPlaying")
+                .header("User-Agent", AppConfig.userAgent)
+                .build()
 
-            connection.requestMethod = "GET"
-            connection.connectTimeout = 5_000
-            connection.readTimeout = 5_000
-            connection.setRequestProperty("User-Agent", AppConfig.userAgent)
+            NetworkClient.okHttpClient.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) return@withContext NowPlayingResponse()
 
-            if (connection.responseCode !in 200..299) return@withContext NowPlayingResponse()
+                val responseBodyText = response.body.string()
+                if (responseBodyText.isBlank()) return@withContext NowPlayingResponse()
 
-            val response = connection.inputStream.bufferedReader().use { it.readText() }
-            val jsonArray = JSONArray(response)
+                val jsonArray = JSONArray(responseBodyText)
+                if (jsonArray.length() == 0) return@withContext NowPlayingResponse()
 
-            if (jsonArray.length() == 0) return@withContext NowPlayingResponse()
-
-            val tracks = mutableListOf<NowPlaying>()
-            for (i in 0 until jsonArray.length()) {
-                val trackJson = jsonArray.getJSONObject(i)
-                tracks.add(
-                    NowPlaying(
-                        title = trackJson.optString("title", "Unknown track"),
-                        artist = trackJson.optString("artist", "Unknown artist"),
-                        type = trackJson.optString("type").takeIf { it.isNotBlank() }
+                val tracks = mutableListOf<NowPlaying>()
+                for (i in 0 until jsonArray.length()) {
+                    val trackJson = jsonArray.getJSONObject(i)
+                    tracks.add(
+                        NowPlaying(
+                            title = trackJson.optString("title", "Unknown track"),
+                            artist = trackJson.optString("artist", "Unknown artist"),
+                            type = trackJson.optString("type").takeIf { it.isNotBlank() }
+                        )
                     )
-                )
-            }
+                }
 
-            NowPlayingResponse(tracks = tracks)
+                NowPlayingResponse(tracks = tracks)
+            }
         } catch (_: Exception) {
             NowPlayingResponse()
-        } finally {
-            connection?.disconnect()
         }
     }
 

@@ -5,7 +5,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.withContext
 import net.tspigot.radio.AppConfig
-import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
@@ -16,7 +15,6 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 
 private const val MAX_MESSAGES = 1000
@@ -171,17 +169,13 @@ class ChatMessageStore {
 }
 
 internal object ChatSocketClient {
-    private val client = OkHttpClient.Builder()
-        .pingInterval(15, TimeUnit.SECONDS)
-        .build()
-
     fun connect(listener: WebSocketListener): WebSocket {
         val request = Request.Builder()
             .url("wss://radio.tspigot.net/chat")
             .header("User-Agent", AppConfig.userAgent)
             .build()
 
-        return client.newWebSocket(request, listener)
+        return NetworkClient.okHttpClient.newWebSocket(request, listener)
     }
 }
 
