@@ -2,6 +2,7 @@ package net.tspigot.radio.service
 
 import android.app.PendingIntent
 import android.content.Intent
+import android.os.Bundle
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -10,8 +11,15 @@ import androidx.media3.common.Player
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.session.CommandButton
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
+import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionResult
+import com.google.common.util.concurrent.Futures
+import com.google.common.util.concurrent.ListenableFuture
+import net.tspigot.radio.AppSettings
+import net.tspigot.radio.R
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -40,9 +48,9 @@ class PlaybackService : MediaSessionService() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     companion object {
+        private const val ACTION_TOGGLE_TTS = "net.tspigot.radio.action.TOGGLE_TTS"
         private val MAIN_TYPES = setOf("FULL_TRACK", "AMBIENCE", "BED", "COMMERCIAL", "BUMP")
         private val OTHER_TYPES = setOf("VOICE", "ENV", "RHYTHM")
-
     }
 
     override fun onCreate() {
@@ -102,9 +110,48 @@ class PlaybackService : MediaSessionService() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        val sessionCallback = object : MediaSession.Callback {
+            override fun onConnect(
+                session: MediaSession,
+                controller: MediaSession.ControllerInfo
+            ): MediaSession.ConnectionResult {
+                val connectionResult = super.onConnect(session, controller)
+                val availableSessionCommands = connectionResult.availableSessionCommands
+                    .buildUpon()
+                    .add(SessionCommand(ACTION_TOGGLE_TTS, Bundle.EMPTY))
+                    .build()
+
+                return MediaSession.ConnectionResult.accept(
+                    availableSessionCommands,
+                    session.player.availableCommands
+                )
+            }
+
+            override fun onCustomCommand(
+                session: MediaSession,
+                controller: MediaSession.ControllerInfo,
+                customCommand: SessionCommand,
+                args: Bundle
+            ): ListenableFuture<SessionResult> {
+                if (customCommand.customAction == ACTION_TOGGLE_TTS) {
+                    val newTtsState = !AppSettings.getTtsEnabled(this@PlaybackService)
+                    AppSettings.setTtsEnabled(this@PlaybackService, newTtsState)
+                    if (!newTtsState) {
+                        ChatRepository.stopTtsSpeech()
+                    }
+                    updateNotificationCustomLayout()
+                    return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+                }
+                return super.onCustomCommand(session, controller, customCommand, args)
+            }
+        }
+
         mediaSession = MediaSession.Builder(this, exo)
             .setSessionActivity(pendingIntent)
+            .setCallback(sessionCallback)
             .build()
+
+        updateNotificationCustomLayout()
 
         trackJob = serviceScope.launch {
             while (isActive) {
@@ -120,6 +167,18 @@ class PlaybackService : MediaSessionService() {
     override fun onGetSession(
         controllerInfo: MediaSession.ControllerInfo
     ): MediaSession? = mediaSession
+
+    private fun updateNotificationCustomLayout() {
+        val ttsEnabled = AppSettings.getTtsEnabled(this)
+        val toggleTtsCommand = SessionCommand(ACTION_TOGGLE_TTS, Bundle.EMPTY)
+        val ttsButton = CommandButton.Builder(CommandButton.ICON_UNDEFINED)
+            .setDisplayName(if (ttsEnabled) "TTS On" else "TTS Off")
+            .setIconResId(if (ttsEnabled) R.drawable.text_to_speech else R.drawable.text_to_speech_off)
+            .setSessionCommand(toggleTtsCommand)
+            .build()
+
+        mediaSession?.setCustomLayout(listOf(ttsButton))
+    }
 
     private fun updateMetadata(response: NowPlayingResponse) {
         val player = player ?: return
