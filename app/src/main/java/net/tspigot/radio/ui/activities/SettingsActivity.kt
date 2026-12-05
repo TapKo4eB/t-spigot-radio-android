@@ -51,6 +51,7 @@ class SettingsActivity : ComponentActivity() {
                     state = state,
                     onSetChatName = viewModel::setChatName,
                     onSetBookmarkOnLike = viewModel::setBookmarkOnLike,
+                    onSetLargeBuffer = viewModel::setLargeBuffer,
                     onBack = { finish() }
                 )
             }
@@ -69,6 +70,7 @@ private fun SettingsScreen(
     state: SettingsUiState,
     onSetChatName: (String) -> Unit,
     onSetBookmarkOnLike: (Boolean) -> Unit,
+    onSetLargeBuffer: (Boolean) -> Unit,
     onBack: () -> Unit
 ) {
     val chatName = state.chatName
@@ -121,6 +123,18 @@ private fun SettingsScreen(
                         Switch(
                             checked = bookmarkOnLike,
                             onCheckedChange = onSetBookmarkOnLike
+                        )
+                    }
+                )
+            }
+            item {
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.settings_large_buffer_title)) },
+                    supportingContent = { Text(stringResource(R.string.settings_large_buffer_subtitle)) },
+                    trailingContent = {
+                        Switch(
+                            checked = state.largeBuffer,
+                            onCheckedChange = onSetLargeBuffer
                         )
                     }
                 )
