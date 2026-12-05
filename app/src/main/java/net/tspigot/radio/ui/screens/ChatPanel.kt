@@ -16,7 +16,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
@@ -24,6 +26,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -43,6 +46,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
@@ -296,40 +300,61 @@ fun ChatPanel(
             verticalAlignment = Alignment.CenterVertically
         ) {
             OutlinedTextField(
+                value = input,
+                onValueChange = onInputChange,
                 modifier = Modifier
                     .weight(1f)
                     .onFocusChanged { focusState ->
                         if (focusState.isFocused) {
-                            // Keyboard is about to come up: make sure we're
-                            // pinned to the latest messages once the panel
-                            // reflows upward.
                             stickToBottom = true
                             scrollToNewest()
                         }
                     },
-                value = input,
-                onValueChange = onInputChange,
-                singleLine = true,
-                label = { Text(stringResource(R.string.label_say_something)) }
+                placeholder = {
+                    Text(
+                        text = stringResource(R.string.label_say_something),
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                },
+                minLines = 1,
+                maxLines = 4,
+                shape = RoundedCornerShape(24.dp),
+                keyboardOptions = KeyboardOptions(
+                    capitalization = KeyboardCapitalization.Sentences
+                ),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = MaterialTheme.colorScheme.primary,
+                    unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f),
+                    focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f),
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.12f)
+                )
             )
 
             IconButton(
                 enabled = state.connected && input.isNotBlank(),
-                modifier = Modifier
-                    .background(
-                        color = MaterialTheme.colorScheme.primary,
-                        shape = RoundedCornerShape(10)),
-
                 onClick = {
                     stickToBottom = true
-
                     onSend()
-                }
+                },
+                modifier = Modifier
+                    .size(48.dp)
+                    .background(
+                        color = if (state.connected && input.isNotBlank()) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
+                        },
+                        shape = CircleShape
+                    )
             ) {
                 Icon(
                     painter = painterResource(R.drawable.send),
                     contentDescription = stringResource(R.string.action_send),
-                    tint = MaterialTheme.colorScheme.onPrimary
+                    tint = if (state.connected && input.isNotBlank()) {
+                        MaterialTheme.colorScheme.onPrimary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+                    }
                 )
             }
         }
