@@ -27,6 +27,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import net.tspigot.radio.R
@@ -74,12 +75,12 @@ private fun SettingsScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Settings") },
+                title = { Text(stringResource(R.string.title_settings)) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(
                             painter = painterResource(R.drawable.arrow_back),
-                            contentDescription = "Back"
+                            contentDescription = stringResource(R.string.action_back)
                         )
                     }
                 }
@@ -87,11 +88,11 @@ private fun SettingsScreen(
         }
     ) { padding ->
         LazyColumn(modifier = Modifier.padding(padding)) {
-            item { SettingsGroupHeader("Chat") }
+            item { SettingsGroupHeader(stringResource(R.string.settings_group_chat)) }
             item {
                 ListItem(
-                    headlineContent = { Text("Set chat name") },
-                    supportingContent = { Text(chatName.ifBlank { "Not set" }) },
+                    headlineContent = { Text(stringResource(R.string.settings_set_chat_name)) },
+                    supportingContent = { Text(chatName.ifBlank { stringResource(R.string.settings_not_set) }) },
                     trailingContent = {
                         IconButton(
                             enabled = chatName.isNotEmpty(),
@@ -101,7 +102,7 @@ private fun SettingsScreen(
                         ) {
                             Icon(
                                 painter = painterResource(id = R.drawable.undo),
-                                contentDescription = "Reset chat name"
+                                contentDescription = stringResource(R.string.content_desc_reset_chat_name)
                             )
                         }
                     },
@@ -109,10 +110,10 @@ private fun SettingsScreen(
                 )
             }
 
-            item { SettingsGroupHeader("Interface") }
+            item { SettingsGroupHeader(stringResource(R.string.settings_group_interface)) }
             item {
                 ListItem(
-                    headlineContent = { Text("Bookmark songs on like") },
+                    headlineContent = { Text(stringResource(R.string.settings_bookmark_on_like)) },
                     trailingContent = {
                         Switch(
                             checked = bookmarkOnLike,
@@ -128,7 +129,7 @@ private fun SettingsScreen(
         var draft by remember { mutableStateOf(chatName) }
         AlertDialog(
             onDismissRequest = { showDialog = false },
-            title = { Text("Set chat name") },
+            title = { Text(stringResource(R.string.settings_set_chat_name)) },
             text = {
                 OutlinedTextField(
                     value = draft,
@@ -140,10 +141,10 @@ private fun SettingsScreen(
                 TextButton(onClick = {
                     onSetChatName(draft)
                     showDialog = false
-                }) { Text("Save") }
+                }) { Text(stringResource(R.string.action_save)) }
             },
             dismissButton = {
-                TextButton(onClick = { showDialog = false }) { Text("Cancel") }
+                TextButton(onClick = { showDialog = false }) { Text(stringResource(R.string.action_cancel)) }
             }
         )
     }

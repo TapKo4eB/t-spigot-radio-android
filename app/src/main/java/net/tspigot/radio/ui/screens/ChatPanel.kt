@@ -40,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
@@ -195,7 +196,11 @@ fun ChatPanel(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = if (state.connected) "Chat" else "Chat (offline)",
+                text = if (state.connected) {
+                    stringResource(R.string.title_chat)
+                } else {
+                    stringResource(R.string.title_chat_offline)
+                },
                 style = MaterialTheme.typography.titleSmall,
                 modifier = Modifier
                     .padding(end = 6.dp)
@@ -203,7 +208,7 @@ fun ChatPanel(
             if (!state.connected) {
                 Icon(
                     painter = painterResource(R.drawable.refresh),
-                    contentDescription = "Refresh",
+                    contentDescription = stringResource(R.string.action_refresh),
                     modifier = Modifier
                         .size(18.dp)
                         .clickable {
@@ -251,9 +256,9 @@ fun ChatPanel(
                 ) {
                     Text(
                         text = if (newMessageCount == 1) {
-                            "1 new message"
+                            stringResource(R.string.new_message_single)
                         } else {
-                            "$newMessageCount new messages"
+                            stringResource(R.string.new_messages_plural, newMessageCount)
                         },
                         color = MaterialTheme.colorScheme.onPrimary,
                         style = MaterialTheme.typography.labelSmall,
@@ -277,7 +282,7 @@ fun ChatPanel(
                 ) {
                     Icon(
                         painter = painterResource(id = R.drawable.arrow_down),
-                        contentDescription = "Scroll to bottom"
+                        contentDescription = stringResource(R.string.content_desc_scroll_to_bottom)
                     )
                 }
             }
@@ -305,7 +310,7 @@ fun ChatPanel(
                 value = input,
                 onValueChange = onInputChange,
                 singleLine = true,
-                label = { Text("Say something") }
+                label = { Text(stringResource(R.string.label_say_something)) }
             )
 
             IconButton(
@@ -323,7 +328,7 @@ fun ChatPanel(
             ) {
                 Icon(
                     painter = painterResource(R.drawable.send),
-                    contentDescription = "Send",
+                    contentDescription = stringResource(R.string.action_send),
                     tint = MaterialTheme.colorScheme.onPrimary
                 )
             }

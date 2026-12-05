@@ -33,7 +33,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.text.SimpleDateFormat
@@ -90,14 +92,20 @@ fun BookmarksScreen(
     val timeFormat = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
     val selectionMode = selectedKeys.isNotEmpty()
 
+    val context = LocalContext.current
     val toast = rememberTimedToastController()
 
     fun removeBookmarks(toRemove: List<NowPlaying>) {
         val removed = onRemove(toRemove)
         if (removed.isEmpty()) return
+        val msg = if (removed.size == 1) {
+            context.applicationContext.getString(R.string.toast_bookmark_removed)
+        } else {
+            context.applicationContext.getString(R.string.toast_bookmarks_removed_plural, removed.size)
+        }
         toast.show(
-            message = if (removed.size == 1) "Bookmark removed" else "${removed.size} bookmarks removed",
-            actionLabel = "Undo",
+            message = msg,
+            actionLabel = context.applicationContext.getString(R.string.action_undo),
             onAction = { onUndoRemoval(removed) }
         )
     }
@@ -105,7 +113,15 @@ fun BookmarksScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(if (selectionMode) "${selectedKeys.size} selected" else "Bookmarks") },
+                title = {
+                    Text(
+                        if (selectionMode) {
+                            stringResource(R.string.selected_count_format, selectedKeys.size)
+                        } else {
+                            stringResource(R.string.title_activity_bookmarks)
+                        }
+                    )
+                },
                 navigationIcon = {
                     IconButton(onClick = {
                         if (selectionMode) onSelect(emptySet()) else onBack()
@@ -114,7 +130,11 @@ fun BookmarksScreen(
                             painter = painterResource(
                                 if (selectionMode) R.drawable.close else R.drawable.arrow_back
                             ),
-                            contentDescription = if (selectionMode) "Cancel selection" else "Back"
+                            contentDescription = if (selectionMode) {
+                                stringResource(R.string.content_desc_cancel_selection)
+                            } else {
+                                stringResource(R.string.action_back)
+                            }
                         )
                     }
                 },
@@ -124,7 +144,7 @@ fun BookmarksScreen(
                             IconButton(onClick = { bulkMenuExpanded = true }) {
                                 Icon(
                                     painter = painterResource(R.drawable.more_horiz),
-                                    contentDescription = "More options"
+                                    contentDescription = stringResource(R.string.content_desc_more_options)
                                 )
                             }
                             DropdownMenu(
@@ -132,7 +152,7 @@ fun BookmarksScreen(
                                 onDismissRequest = { bulkMenuExpanded = false }
                             ) {
                                 DropdownMenuItem(
-                                    text = { Text("Remove") },
+                                    text = { Text(stringResource(R.string.action_remove)) },
                                     leadingIcon = {
                                         Icon(
                                             painter = painterResource(R.drawable.bookmark_remove),
@@ -190,7 +210,11 @@ fun BookmarksScreen(
                                     if (selected) R.drawable.select_check_box
                                     else R.drawable.check_box_outline_blank
                                 ),
-                                contentDescription = if (selected) "Selected" else "Not selected",
+                                contentDescription = if (selected) {
+                                    stringResource(R.string.content_desc_selected)
+                                } else {
+                                    stringResource(R.string.content_desc_not_selected)
+                                },
                                 modifier = Modifier.padding(start = 8.dp, end = 8.dp)
                             )
                         }
@@ -203,7 +227,7 @@ fun BookmarksScreen(
                                 IconButton(onClick = { menuExpandedFor = entryKey }) {
                                     Icon(
                                         painter = painterResource(R.drawable.more_vert),
-                                        contentDescription = "More options"
+                                        contentDescription = stringResource(R.string.content_desc_more_options)
                                     )
                                 }
                                 DropdownMenu(
@@ -211,7 +235,7 @@ fun BookmarksScreen(
                                     onDismissRequest = { menuExpandedFor = null }
                                 ) {
                                     DropdownMenuItem(
-                                        text = { Text("Remove") },
+                                        text = { Text(stringResource(R.string.action_remove)) },
                                         leadingIcon = {
                                             Icon(
                                                 painter = painterResource(R.drawable.bookmark_remove),
