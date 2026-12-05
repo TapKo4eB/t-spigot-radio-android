@@ -9,7 +9,8 @@ import net.tspigot.radio.AppSettings
 
 data class SettingsUiState(
     val chatName: String = "",
-    val bookmarkOnLike: Boolean = true
+    val bookmarkOnLike: Boolean = true,
+    val largeBuffer: Boolean = false
 )
 
 class SettingsViewModel(application: Application) : AndroidViewModel(application) {
@@ -22,7 +23,8 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         val app = getApplication<Application>()
         _uiState.value = SettingsUiState(
             chatName = AppSettings.getChatName(app),
-            bookmarkOnLike = AppSettings.getBookmarkOnLike(app)
+            bookmarkOnLike = AppSettings.getBookmarkOnLike(app),
+            largeBuffer = AppSettings.getLargeBuffer(app)
         )
     }
 
@@ -34,5 +36,10 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     fun setBookmarkOnLike(enabled: Boolean) {
         AppSettings.setBookmarkOnLike(getApplication(), enabled)
         _uiState.update { it.copy(bookmarkOnLike = enabled) }
+    }
+
+    fun setLargeBuffer(enabled: Boolean) {
+        AppSettings.setLargeBuffer(getApplication(), enabled)
+        _uiState.update { it.copy(largeBuffer = enabled) }
     }
 }

@@ -3,12 +3,15 @@ package net.tspigot.radio.service
 import android.app.PendingIntent
 import android.content.Intent
 import android.os.Bundle
+import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.CommandButton
@@ -53,6 +56,7 @@ class PlaybackService : MediaSessionService() {
         private val OTHER_TYPES = setOf("VOICE", "ENV", "RHYTHM")
     }
 
+    @OptIn(UnstableApi::class)
     override fun onCreate() {
         super.onCreate()
 
@@ -69,8 +73,19 @@ class PlaybackService : MediaSessionService() {
         val mediaSourceFactory = DefaultMediaSourceFactory(this)
             .setDataSourceFactory(httpDataSourceFactory)
 
+        val isLargeBuffer = AppSettings.getLargeBuffer(this)
+        val loadControl = DefaultLoadControl.Builder()
+            .setBufferDurationsMs(
+                if (isLargeBuffer) 30_000 else DefaultLoadControl.DEFAULT_MIN_BUFFER_MS,
+                if (isLargeBuffer) 120_000 else DefaultLoadControl.DEFAULT_MAX_BUFFER_MS,
+                if (isLargeBuffer) 15_000 else DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_MS,
+                if (isLargeBuffer) 15_000 else DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS
+            )
+            .build()
+
         val exo = ExoPlayer.Builder(this)
             .setMediaSourceFactory(mediaSourceFactory)
+            .setLoadControl(loadControl)
             .setAudioAttributes(audioAttributes, true)
             .setHandleAudioBecomingNoisy(true)
             .build()

@@ -44,6 +44,8 @@
     <string name="settings_set_chat_name">Set chat name</string>
     <string name="settings_not_set">Not set</string>
     <string name="settings_bookmark_on_like">Bookmark songs on like</string>
+    <string name="settings_large_buffer_title">Long buffer mode</string>
+    <string name="settings_large_buffer_subtitle">Makes you wait before playback, good for driving. Restart app to apply change.</string>
     <string name="settings_tts_title">System TTS settings</string>
     <string name="settings_tts_subtitle">Open Android voice and speech settings</string>
     <string name="content_desc_tts_toggle">Toggle Text-to-Speech</string>

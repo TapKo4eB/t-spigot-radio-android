@@ -139,7 +139,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             val network = cm.activeNetwork
             val connected = network != null && cm.getNetworkCapabilities(network)
                 ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
-            if (connected) "Reconnecting..." else "No network available"
+            if (connected) "Buffering..." else "No network available"
         } else null
         _uiState.update {
             it.copy(
