@@ -93,12 +93,15 @@ private fun formatTimeCode(timestampSeconds: Long): String {
 internal class Incoming(
     val messages: List<ChatMessage>,
     /** If true, the current list is discarded before [messages] are added. */
-    val clear: Boolean
+    val clear: Boolean,
+    /** If true, messages are part of a history dump and should not trigger speech TTS. */
+    val isHistory: Boolean = false
 )
 
 internal class BatchResult(
     val cleared: Boolean,
-    val addedCount: Int
+    val addedCount: Int,
+    val newLiveMessages: List<ChatMessage>
 )
 
 /**
@@ -120,9 +123,9 @@ class ChatMessageStore {
     private val incoming = Channel<Incoming>(Channel.UNLIMITED)
 
     /** Appends messages. Safe to call from any thread. */
-    fun post(newMessages: List<ChatMessage>) {
+    fun post(newMessages: List<ChatMessage>, isHistory: Boolean = false) {
         if (newMessages.isNotEmpty()) {
-            incoming.trySend(Incoming(newMessages, clear = false))
+            incoming.trySend(Incoming(newMessages, clear = false, isHistory = isHistory))
         }
     }
 
@@ -141,12 +144,17 @@ class ChatMessageStore {
 
         var cleared = false
         var added = 0
+        val liveMessages = ArrayList<ChatMessage>()
         for (b in batch) {
             if (b.clear) {
                 cleared = true
                 added = 0
+                liveMessages.clear()
             } else {
                 added += b.messages.size
+                if (!b.isHistory) {
+                    liveMessages.addAll(b.messages)
+                }
             }
         }
 
@@ -164,7 +172,7 @@ class ChatMessageStore {
         }
 
         messages = merged
-        return BatchResult(cleared, added)
+        return BatchResult(cleared, added, liveMessages)
     }
 }
 

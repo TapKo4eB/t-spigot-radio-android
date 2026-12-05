@@ -69,9 +69,8 @@ class ChatViewModel(
                         resetCount = it.resetCount + if (batch.cleared) 1 else 0
                     )
                 }
-                if (_uiState.value.isTtsEnabled && !batch.cleared && batch.addedCount > 0) {
-                    val newMessages = store.messages.takeLast(batch.addedCount)
-                    newMessages.forEach { ttsHelper.speakMessage(it) }
+                if (_uiState.value.isTtsEnabled && batch.newLiveMessages.isNotEmpty()) {
+                    batch.newLiveMessages.forEach { ttsHelper.speakMessage(it) }
                 }
             }
         }
@@ -174,10 +173,11 @@ class ChatViewModel(
                 Log.d(chatTag, "Message received: $text")
                 try {
                     val json = JSONObject(text)
-                    val messages = if (json.has("history")) {
+                    val isHistory = json.has("history")
+                    val messages = if (isHistory) {
                         json.optJSONArray("history")?.let { parseHistoryMessages(it) }.orEmpty()
                     } else listOfNotNull(parseChatMessage(json))
-                    publish { store.post(messages) }
+                    publish { store.post(messages, isHistory = isHistory) }
                 } catch (_: Exception) {
                     Log.w("ChatViewModel", "Failed to parse incoming chat message")
                 }
