@@ -105,6 +105,7 @@ fun ChatPanel(
     onInputChange: (String) -> Unit,
     onSend: () -> Unit,
     onReconnect: () -> Unit,
+    onToggleTts: () -> Unit = {},
     modifier: Modifier = Modifier,
     isExpanded: Boolean = false,
     onToggleExpand: () -> Unit = {}
@@ -243,6 +244,7 @@ fun ChatPanel(
         Spacer(modifier = Modifier.height(8.dp))
 
         Row(
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
@@ -267,6 +269,22 @@ fun ChatPanel(
                 )
             }
 
+            Spacer(modifier = Modifier.weight(1f))
+
+            IconButton(
+                onClick = onToggleTts,
+                modifier = Modifier.size(24.dp)
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.text_to_speech),
+                    contentDescription = stringResource(R.string.content_desc_tts_toggle),
+                    tint = if (state.isTtsEnabled) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                    }
+                )
+            }
         }
 
         Spacer(modifier = Modifier.height(8.dp))

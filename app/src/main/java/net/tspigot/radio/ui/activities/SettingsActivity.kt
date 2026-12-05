@@ -1,6 +1,8 @@
 package net.tspigot.radio.ui.activities
 
+import android.content.Intent
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -26,6 +28,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -119,6 +122,22 @@ private fun SettingsScreen(
                             checked = bookmarkOnLike,
                             onCheckedChange = onSetBookmarkOnLike
                         )
+                    }
+                )
+            }
+
+            item { SettingsGroupHeader(stringResource(R.string.settings_group_tts)) }
+            item {
+                val context = LocalContext.current
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.settings_tts_title)) },
+                    supportingContent = { Text(stringResource(R.string.settings_tts_subtitle)) },
+                    modifier = Modifier.clickable {
+                        try {
+                            context.startActivity(Intent("com.android.settings.TTS_SETTINGS"))
+                        } catch (_: Exception) {
+                            context.startActivity(Intent(Settings.ACTION_SETTINGS))
+                        }
                     }
                 )
             }
