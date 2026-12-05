@@ -240,6 +240,7 @@ fun PlayerScreen(
     onChatInputChange: (String) -> Unit,
     onSendChat: () -> Unit,
     onReconnectChat: () -> Unit,
+    onToggleChatTts: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -473,6 +474,7 @@ fun PlayerScreen(
             onInputChange = onChatInputChange,
             onSend = onSendChat,
             onReconnect = onReconnectChat,
+            onToggleTts = onToggleChatTts,
             isExpanded = isChatExpanded,
             onToggleExpand = { isChatExpanded = !isChatExpanded },
             modifier = if (isChatExpanded) {

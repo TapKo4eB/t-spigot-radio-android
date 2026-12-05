@@ -36,7 +36,8 @@ class MainActivity : ComponentActivity() {
                         onLike = { playerViewModel.likeCurrentTrack(chatViewModel::sendLike) },
                         onChatInputChange = chatViewModel::updateInput,
                         onSendChat = chatViewModel::sendInput,
-                        onReconnectChat = chatViewModel::reconnect
+                        onReconnectChat = chatViewModel::reconnect,
+                        onToggleChatTts = chatViewModel::toggleTts
                     )
                 }
             }

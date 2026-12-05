@@ -21,6 +21,7 @@ import net.tspigot.radio.data.localSystemMessage
 import net.tspigot.radio.data.parseChatMessage
 import net.tspigot.radio.data.parseHistoryMessages
 import net.tspigot.radio.data.parseSlashCommand
+import net.tspigot.radio.util.ChatTtsHelper
 import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
@@ -32,14 +33,21 @@ data class ChatUiState(
     val connected: Boolean = false,
     val input: String = "",
     val receivedCount: Long = 0,
-    val resetCount: Long = 0
+    val resetCount: Long = 0,
+    val isTtsEnabled: Boolean = false
 )
 
 class ChatViewModel(
     application: Application,
     private val savedStateHandle: SavedStateHandle
 ) : AndroidViewModel(application) {
-    private val _uiState = MutableStateFlow(ChatUiState(input = savedStateHandle["input"] ?: ""))
+    private val ttsHelper = ChatTtsHelper(application)
+    private val _uiState = MutableStateFlow(
+        ChatUiState(
+            input = savedStateHandle["input"] ?: "",
+            isTtsEnabled = AppSettings.getTtsEnabled(application)
+        )
+    )
     val uiState = _uiState.asStateFlow()
     private val store = ChatMessageStore()
     private var socket: WebSocket? = null
@@ -61,9 +69,22 @@ class ChatViewModel(
                         resetCount = it.resetCount + if (batch.cleared) 1 else 0
                     )
                 }
+                if (_uiState.value.isTtsEnabled && !batch.cleared && batch.addedCount > 0) {
+                    val newMessages = store.messages.takeLast(batch.addedCount)
+                    newMessages.forEach { ttsHelper.speakMessage(it) }
+                }
             }
         }
         reconnect()
+    }
+
+    fun toggleTts() {
+        val newValue = !_uiState.value.isTtsEnabled
+        AppSettings.setTtsEnabled(getApplication(), newValue)
+        _uiState.update { it.copy(isTtsEnabled = newValue) }
+        if (!newValue) {
+            ttsHelper.stop()
+        }
     }
 
     fun updateInput(input: String) {
@@ -208,5 +229,6 @@ class ChatViewModel(
         reconnectJob?.cancel()
         socket?.close(1000, "bye")
         socket = null
+        ttsHelper.shutdown()
     }
 }
