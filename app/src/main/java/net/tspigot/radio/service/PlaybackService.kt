@@ -98,6 +98,10 @@ class PlaybackService : MediaSessionService() {
 
             private fun sync() {
                 val playing = exo.playWhenReady && exo.playbackState != Player.STATE_IDLE
+                ChatRepository.isPlaybackActive = playing
+                if (!playing) {
+                    ChatRepository.stopTtsSpeech()
+                }
                 serviceScope.launch { RadioWidget.setPlaying(this@PlaybackService, playing) }
             }
         }
@@ -253,8 +257,8 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
-        // Keep the radio playing if the app is removed from Recents.
-        if (player?.playWhenReady != true) {
+        val playing = player?.playWhenReady == true && player?.playbackState != Player.STATE_IDLE
+        if (!playing) {
             stopSelf()
         }
         super.onTaskRemoved(rootIntent)
@@ -262,6 +266,7 @@ class PlaybackService : MediaSessionService() {
 
 
     override fun onDestroy() {
+        ChatRepository.isPlaybackActive = false
         ChatRepository.stop()
         trackJob?.cancel()
         serviceScope.cancel()

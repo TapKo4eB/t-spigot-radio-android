@@ -42,6 +42,7 @@ object ChatRepository {
     private var reconnectJob: Job? = null
     private var generation = 0
     private var isStarted = false
+    var isPlaybackActive: Boolean = false
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var ttsHelper: ChatTtsHelper? = null
@@ -62,7 +63,7 @@ object ChatRepository {
                     _resetCount.update { it + 1 }
                 }
 
-                if (_isTtsEnabled.value && batch.newLiveMessages.isNotEmpty()) {
+                if (isPlaybackActive && _isTtsEnabled.value && batch.newLiveMessages.isNotEmpty()) {
                     batch.newLiveMessages.forEach { ttsHelper?.speakMessage(it) }
                 }
             }
