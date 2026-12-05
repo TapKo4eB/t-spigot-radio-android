@@ -293,6 +293,8 @@ fun PlayerScreen(
         }
     }
 
+    var isChatExpanded by remember { mutableStateOf(false) }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -303,11 +305,15 @@ fun PlayerScreen(
                 })
             }
     ) {
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxSize()
+        AnimatedVisibility(
+            visible = !isChatExpanded,
+            enter = fadeIn(tween(300)) + expandVertically(tween(300)),
+            exit = fadeOut(tween(300)) + shrinkVertically(tween(300)),
+            modifier = Modifier.weight(1f, fill = true)
         ) {
+            Box(
+                modifier = Modifier.fillMaxSize()
+            ) {
             backgroundImage?.let { image ->
                 val bitmap = remember(image) { image.asImageBitmap() }
                 Image(
@@ -460,15 +466,25 @@ fun PlayerScreen(
                 }
             }
         }
+    }
 
         ChatPanel(
             state = chatState,
             onInputChange = onChatInputChange,
             onSend = onSendChat,
             onReconnect = onReconnectChat,
-            modifier = Modifier
-                .padding(horizontal = 12.dp)
-                .padding(bottom = 12.dp)
+            isExpanded = isChatExpanded,
+            onToggleExpand = { isChatExpanded = !isChatExpanded },
+            modifier = if (isChatExpanded) {
+                Modifier
+                    .weight(1f)
+                    .padding(horizontal = 12.dp)
+                    .padding(bottom = 12.dp)
+            } else {
+                Modifier
+                    .padding(horizontal = 12.dp)
+                    .padding(bottom = 12.dp)
+            }
         )
     }
 }
