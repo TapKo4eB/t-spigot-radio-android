@@ -1,7 +1,9 @@
 package net.tspigot.radio.service
 
 import android.app.PendingIntent
+import android.content.Context
 import android.content.Intent
+import android.content.SharedPreferences
 import android.os.Bundle
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
@@ -50,6 +52,12 @@ class PlaybackService : MediaSessionService() {
     private var trackJob: Job? = null
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
+    private var prefsListener: SharedPreferences.OnSharedPreferenceChangeListener? = null
+    private lateinit var audioAttributes: AudioAttributes
+    private lateinit var mediaSourceFactory: DefaultMediaSourceFactory
+    private lateinit var initialItem: MediaItem
+    private lateinit var widgetSync: Player.Listener
+
     companion object {
         private const val ACTION_TOGGLE_TTS = "net.tspigot.radio.action.TOGGLE_TTS"
         private val MAIN_TYPES = setOf("FULL_TRACK", "AMBIENCE", "BED", "COMMERCIAL", "BUMP")
@@ -62,7 +70,7 @@ class PlaybackService : MediaSessionService() {
 
         ChatRepository.start(this)
 
-        val audioAttributes = AudioAttributes.Builder()
+        audioAttributes = AudioAttributes.Builder()
             .setUsage(C.USAGE_MEDIA)
             .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
             .build()
@@ -70,7 +78,7 @@ class PlaybackService : MediaSessionService() {
         val httpDataSourceFactory = DefaultHttpDataSource.Factory()
             .setUserAgent(AppConfig.userAgent)
 
-        val mediaSourceFactory = DefaultMediaSourceFactory(this)
+        mediaSourceFactory = DefaultMediaSourceFactory(this)
             .setDataSourceFactory(httpDataSourceFactory)
 
         val isLargeBuffer = AppSettings.getLargeBuffer(this)
@@ -91,7 +99,7 @@ class PlaybackService : MediaSessionService() {
             .build()
         player = exo
 
-        val initialItem = MediaItem.Builder()
+        initialItem = MediaItem.Builder()
             .setUri("https://radio.tspigot.net/radio/radio.mp3")
             .setMediaId("station_1")
             .setMediaMetadata(
@@ -107,7 +115,7 @@ class PlaybackService : MediaSessionService() {
         exo.setMediaItem(initialItem)
         exo.prepare()
 
-        val widgetSync = object : Player.Listener {
+        widgetSync = object : Player.Listener {
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) = sync()
             override fun onPlaybackStateChanged(playbackState: Int) = sync()
 
@@ -121,6 +129,14 @@ class PlaybackService : MediaSessionService() {
             }
         }
         exo.addListener(widgetSync)
+
+        val prefs = getSharedPreferences("settings", MODE_PRIVATE)
+        prefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == "large_buffer") {
+                recreatePlayerWithNewLoadControl()
+            }
+        }
+        prefs.registerOnSharedPreferenceChangeListener(prefsListener)
 
         val pendingIntent = PendingIntent.getActivity(
             this,
@@ -271,6 +287,45 @@ class PlaybackService : MediaSessionService() {
         }
     }
 
+    @OptIn(UnstableApi::class)
+    private fun recreatePlayerWithNewLoadControl() {
+        val oldPlayer = player ?: return
+        val wasPlayWhenReady = oldPlayer.playWhenReady
+        val wasPlaying = oldPlayer.playbackState != Player.STATE_IDLE && wasPlayWhenReady
+
+        val isLargeBuffer = AppSettings.getLargeBuffer(this)
+        val loadControl = DefaultLoadControl.Builder()
+            .setBufferDurationsMs(
+                if (isLargeBuffer) 30_000 else DefaultLoadControl.DEFAULT_MIN_BUFFER_MS,
+                if (isLargeBuffer) 120_000 else DefaultLoadControl.DEFAULT_MAX_BUFFER_MS,
+                if (isLargeBuffer) 15_000 else DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_MS,
+                if (isLargeBuffer) 15_000 else DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS
+            )
+            .build()
+
+        val newPlayer = ExoPlayer.Builder(this)
+            .setMediaSourceFactory(mediaSourceFactory)
+            .setLoadControl(loadControl)
+            .setAudioAttributes(audioAttributes, true)
+            .setHandleAudioBecomingNoisy(true)
+            .build()
+
+        newPlayer.setMediaItem(initialItem)
+        newPlayer.addListener(widgetSync)
+
+        oldPlayer.removeListener(widgetSync)
+        oldPlayer.stop()
+        oldPlayer.release()
+
+        player = newPlayer
+        mediaSession?.player = newPlayer
+
+        if (wasPlaying) {
+            newPlayer.prepare()
+            newPlayer.play()
+        }
+    }
+
     override fun onTaskRemoved(rootIntent: Intent?) {
         val playing = player?.playWhenReady == true && player?.playbackState != Player.STATE_IDLE
         if (!playing) {
@@ -281,6 +336,11 @@ class PlaybackService : MediaSessionService() {
 
 
     override fun onDestroy() {
+        prefsListener?.let {
+            getSharedPreferences("settings", MODE_PRIVATE)
+                .unregisterOnSharedPreferenceChangeListener(it)
+        }
+        prefsListener = null
         ChatRepository.isPlaybackActive = false
         ChatRepository.stop()
         trackJob?.cancel()
