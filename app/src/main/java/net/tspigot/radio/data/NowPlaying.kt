@@ -32,7 +32,7 @@ data class NowPlaying(
         album?.let { put("album", it) }
         artist?.let { put("artist", it) }
         artistId?.let { put("artistId", it) }
-        duration?.let { put("duration", it) }
+        duration?.takeIf { it.isFinite() }?.let { put("duration", it) }
         lastPlayEpoch?.let { put("lastPlayEpoch", it) }
         path?.let { put("path", it) }
         title?.let { put("title", it) }
@@ -42,17 +42,17 @@ data class NowPlaying(
     }
     companion object {
         fun fromJson(o: JSONObject): NowPlaying = NowPlaying(
-            id = if (o.has("id")) o.optInt("id") else null,
-            album = o.optString("album").ifEmpty { null },
-            artist = o.optString("artist").ifEmpty { null },
-            artistId = if (o.has("artistId")) o.optInt("artistId") else null,
-            duration = if (o.has("duration")) o.optDouble("duration") else null,
-            lastPlayEpoch = if (o.has("lastPlayEpoch")) o.optLong("lastPlayEpoch") else null,
-            path = o.optString("path").ifEmpty { null },
-            title = o.optString("title").ifEmpty { null },
-            type = o.optString("type").ifEmpty { null },
-            year = if (o.has("year")) o.optInt("year") else null,
-            country = o.optString("country").ifEmpty { null }
+            id = o.optIntOrNull("id"),
+            album = o.optNonEmptyString("album"),
+            artist = o.optNonEmptyString("artist"),
+            artistId = o.optIntOrNull("artistId"),
+            duration = o.optDoubleOrNull("duration"),
+            lastPlayEpoch = o.optLongOrNull("lastPlayEpoch"),
+            path = o.optNonEmptyString("path"),
+            title = o.optNonEmptyString("title"),
+            type = o.optNonEmptyString("type"),
+            year = o.optIntOrNull("year"),
+            country = o.optNonEmptyString("country")
         )
     }
 

@@ -83,4 +83,33 @@ class ChatMessagesTest {
         assertEquals("name", nameCmd.getString("command"))
         assertEquals("UserB", nameCmd.getJSONArray("args").getString(0))
     }
+
+    @Test
+    fun jsonNullFieldsFallBackSafelyInChatMessages() {
+        val msgJson = JSONObject()
+            .put("type", "message")
+            .put("id", JSONObject.NULL)
+            .put("username", JSONObject.NULL)
+            .put("text", JSONObject.NULL)
+            .put("timestamp", JSONObject.NULL)
+
+        val first = parseChatMessage(msgJson)!!
+        val second = parseChatMessage(msgJson)!!
+        assertNotEquals(first.id, second.id)
+        assertEquals("anon: ", first.text)
+        assertEquals(0L, first.timestamp)
+
+        val likeJson = JSONObject()
+            .put("type", "like")
+            .put("id", "like-1")
+            .put("username", JSONObject.NULL)
+            .put(
+                "track",
+                JSONObject()
+                    .put("title", JSONObject.NULL)
+                    .put("artist", JSONObject.NULL)
+            )
+        val likeMsg = parseChatMessage(likeJson)!!
+        assertEquals("anon liked Unknown song by Unknown author", likeMsg.text)
+    }
 }

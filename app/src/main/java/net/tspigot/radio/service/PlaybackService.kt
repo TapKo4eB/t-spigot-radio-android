@@ -39,6 +39,7 @@ import net.tspigot.radio.data.ChatRepository
 import net.tspigot.radio.data.NetworkClient
 import net.tspigot.radio.data.NowPlaying
 import net.tspigot.radio.data.NowPlayingResponse
+import net.tspigot.radio.data.optNonBlankString
 import net.tspigot.radio.ui.activities.MainActivity
 import net.tspigot.radio.widget.RadioWidget
 import okhttp3.Request
@@ -264,9 +265,9 @@ class PlaybackService : MediaSessionService() {
                     val trackJson = jsonArray.getJSONObject(i)
                     tracks.add(
                         NowPlaying(
-                            title = trackJson.optString("title", "Unknown track"),
-                            artist = trackJson.optString("artist", "Unknown artist"),
-                            type = trackJson.optString("type").takeIf { it.isNotBlank() }
+                            title = trackJson.optNonBlankString("title") ?: "Unknown track",
+                            artist = trackJson.optNonBlankString("artist") ?: "Unknown artist",
+                            type = trackJson.optNonBlankString("type")
                         )
                     )
                 }
