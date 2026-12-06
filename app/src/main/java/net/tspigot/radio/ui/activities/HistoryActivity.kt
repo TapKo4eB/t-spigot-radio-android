@@ -26,7 +26,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import java.text.SimpleDateFormat
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 import net.tspigot.radio.R
 import net.tspigot.radio.data.NowPlaying
@@ -91,7 +91,7 @@ fun HistoryScreen(
     val visibleEntries = remember(entries, showAll) { state.visibleEntries }
     val keyedEntries = remember(visibleEntries) { keyHistoryEntries(visibleEntries) }
 
-    val timeFormat = remember { SimpleDateFormat("HH:mm:ss", Locale.getDefault()) }
+    val timeFormat = remember { DateTimeFormatter.ofPattern("HH:mm:ss", Locale.getDefault()) }
 
     val listState = rememberLazyListState()
 

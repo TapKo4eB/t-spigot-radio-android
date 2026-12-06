@@ -8,7 +8,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
@@ -17,7 +16,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -61,7 +63,7 @@ class TimedToastController internal constructor(private val scope: CoroutineScop
 @Composable
 fun rememberTimedToastController(): TimedToastController {
     val scope = rememberCoroutineScope()
-    return remember { TimedToastController(scope) }
+    return remember(scope) { TimedToastController(scope) }
 }
 
 @Composable
@@ -103,17 +105,27 @@ fun TimedToastHost(
                 }
 
                 Box(
-                    modifier = Modifier.fillMaxWidth().height(2.dp)
-                        .background(Color.White.copy(alpha = 0.15f))
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth(fraction = controller.progress.value.coerceIn(0f, 1f))
-                            .fillMaxHeight()
-                            .align(Alignment.CenterStart)
-                            .background(Color.White)
-                    )
-                }
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(2.dp)
+                        .drawBehind {
+                            drawRect(color = Color.White.copy(alpha = 0.15f))
+                            val fraction = controller.progress.value.coerceIn(0f, 1f)
+                            if (fraction > 0f) {
+                                val width = size.width * fraction
+                                val startX = if (layoutDirection == LayoutDirection.Rtl) {
+                                    size.width - width
+                                } else {
+                                    0f
+                                }
+                                drawRect(
+                                    color = Color.White,
+                                    topLeft = Offset(startX, 0f),
+                                    size = size.copy(width = width)
+                                )
+                            }
+                        }
+                )
             }
         }
     }

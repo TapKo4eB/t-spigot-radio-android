@@ -19,7 +19,6 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,9 +33,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.isImeVisible
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
@@ -53,6 +50,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
@@ -226,8 +225,11 @@ private fun BoxScope.FloatingBookmarkIcon(onFinished: () -> Unit) {
         contentDescription = null,
         modifier = Modifier
             .align(Alignment.TopCenter)
-            .offset(y = (-8f - progress.value * 40f).dp)
-            .graphicsLayer(alpha = 1f - progress.value)
+            .graphicsLayer {
+                val p = progress.value
+                translationY = (-8f - (p * 40f)).dp.toPx()
+                alpha = 1f - p
+            }
     )
 }
 
@@ -322,10 +324,10 @@ fun PlayerScreen(
                     bitmap = bitmap,
                     contentDescription = null,
                     contentScale = ContentScale.FillWidth,
-                    alpha = backgroundImageAlpha.value,
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .fillMaxWidth()
+                        .graphicsLayer { alpha = backgroundImageAlpha.value }
                         .blur(blurRadius)
                 )
             }
@@ -349,11 +351,13 @@ fun PlayerScreen(
                         color = Color(0xFF888844),
                         modifier = Modifier
                             .blur(blurRadius)
-                            .graphicsLayer(alpha = sloganAlpha.value)
-                            .background(
-                                color = Color.Black.copy(alpha = sloganBackgroundAlpha),
-                                shape = RoundedCornerShape(8.dp)
-                            )
+                            .graphicsLayer { alpha = sloganAlpha.value }
+                            .drawBehind {
+                                drawRoundRect(
+                                    color = Color.Black.copy(alpha = sloganBackgroundAlpha),
+                                    cornerRadius = CornerRadius(8.dp.toPx())
+                                )
+                            }
                             .padding(horizontal = 12.dp, vertical = 6.dp)
                     )
                 }
