@@ -8,6 +8,7 @@ import android.os.Bundle
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
@@ -99,7 +100,6 @@ class PlaybackService : MediaSessionService() {
             .build()
 
         exo.setMediaItem(initialItem)
-        exo.prepare()
 
         widgetSync = object : Player.Listener {
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) = sync()
@@ -163,7 +163,7 @@ class PlaybackService : MediaSessionService() {
             }
         }
 
-        mediaSession = MediaSession.Builder(this, exo)
+        mediaSession = MediaSession.Builder(this, createSessionPlayer(exo))
             .setSessionActivity(pendingIntent)
             .setCallback(sessionCallback)
             .build()
@@ -253,6 +253,23 @@ class PlaybackService : MediaSessionService() {
     }
 
     @OptIn(UnstableApi::class)
+    private fun createSessionPlayer(exo: ExoPlayer): Player = object : ForwardingPlayer(exo) {
+        override fun play() {
+            if (playbackState == STATE_IDLE) {
+                prepare()
+            }
+            super.play()
+        }
+
+        override fun setPlayWhenReady(playWhenReady: Boolean) {
+            if (playWhenReady && playbackState == STATE_IDLE) {
+                prepare()
+            }
+            super.setPlayWhenReady(playWhenReady)
+        }
+    }
+
+    @OptIn(UnstableApi::class)
     private fun recreatePlayerWithNewLoadControl() {
         val oldPlayer = player ?: return
         val wasPlayWhenReady = oldPlayer.playWhenReady
@@ -273,7 +290,7 @@ class PlaybackService : MediaSessionService() {
         player = newPlayer
         newPlayer.setMediaItem(currentItem)
         newPlayer.addListener(widgetSync)
-        mediaSession?.player = newPlayer
+        mediaSession?.player = createSessionPlayer(newPlayer)
 
         if (wasPlaying) {
             newPlayer.prepare()
