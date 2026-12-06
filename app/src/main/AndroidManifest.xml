@@ -18,7 +18,6 @@
         android:theme="@style/Theme.TSpigotRadio">
         <activity
             android:name=".ui.activities.MainActivity"
-            android:screenOrientation="portrait"
             android:exported="true"
             android:launchMode="singleTop"
             android:theme="@style/Theme.TSpigotRadio"
@@ -42,15 +41,12 @@
 
         <activity
             android:name=".ui.activities.SettingsActivity"
-            android:screenOrientation="portrait"
             android:exported="false" />
         <activity
             android:name=".ui.activities.HistoryActivity"
-            android:screenOrientation="portrait"
             android:exported="false" />
         <activity
             android:name=".ui.activities.BookmarksActivity"
-            android:screenOrientation="portrait"
             android:exported="false"
             android:label="@string/title_activity_bookmarks"
             android:theme="@style/Theme.TSpigotRadio"

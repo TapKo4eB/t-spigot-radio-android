@@ -10,13 +10,16 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -110,7 +113,13 @@ fun ChatPanel(
     onToggleTts: () -> Unit = {},
     modifier: Modifier = Modifier,
     isExpanded: Boolean = false,
-    onToggleExpand: () -> Unit = {}
+    onToggleExpand: () -> Unit = {},
+    fillAvailableHeight: Boolean = isExpanded,
+    windowInsets: WindowInsets = if (isExpanded) {
+        WindowInsets.safeDrawing
+    } else {
+        WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)
+    }
 ) {
     val messages = state.messages
     val input = state.input
@@ -200,8 +209,7 @@ fun ChatPanel(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .then(if (isExpanded) Modifier.statusBarsPadding() else Modifier)
-            .imePadding()
+            .windowInsetsPadding(windowInsets)
     ) {
         HorizontalDivider()
         Spacer(modifier = Modifier.height(4.dp))
@@ -311,7 +319,7 @@ fun ChatPanel(
         Spacer(modifier = Modifier.height(8.dp))
 
         Box(
-            modifier = if (isExpanded) {
+            modifier = if (fillAvailableHeight) {
                 Modifier
                     .fillMaxWidth()
                     .weight(1f)
