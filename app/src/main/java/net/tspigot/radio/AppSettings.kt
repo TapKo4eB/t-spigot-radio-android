@@ -10,6 +10,7 @@ object AppSettings {
     private const val KEY_TTS_ENABLED = "tts_enabled"
     private const val KEY_LARGE_BUFFER = "large_buffer"
     private const val KEY_EXPLICIT_NAME_CHANGE_PENDING = "explicit_name_change_pending"
+    private const val KEY_NOTIFICATION_PERMISSION_ASKED = "notification_permission_asked"
 
     fun getChatName(context: Context): String =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -64,5 +65,15 @@ object AppSettings {
     fun setLargeBuffer(context: Context, enabled: Boolean) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit { putBoolean(KEY_LARGE_BUFFER, enabled) }
+    }
+
+    fun getNotificationPermissionAsked(context: Context): Boolean {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        return prefs.getBoolean(KEY_NOTIFICATION_PERMISSION_ASKED, false)
+    }
+
+    fun setNotificationPermissionAsked(context: Context, asked: Boolean) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit { putBoolean(KEY_NOTIFICATION_PERMISSION_ASKED, asked) }
     }
 }
