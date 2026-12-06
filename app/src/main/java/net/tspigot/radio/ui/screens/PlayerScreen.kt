@@ -63,8 +63,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
@@ -256,41 +254,43 @@ private fun BoxScope.FloatingBookmarkIcon(onFinished: () -> Unit) {
 
 @Composable
 private fun PlayerNavButtons(context: Context) {
-    IconButton(
-        onClick = {
-            context.startActivity(Intent(context, SettingsActivity::class.java))
-        }
-    ) {
-        Icon(
-            painter = painterResource(id = R.drawable.settings),
-            contentDescription = stringResource(R.string.title_settings)
-        )
-    }
-
-    IconButton(
-        onClick = {
-            context.startActivity(
-                Intent(context, HistoryActivity::class.java)
+    Row {
+        IconButton(
+            onClick = {
+                context.startActivity(Intent(context, SettingsActivity::class.java))
+            }
+        ) {
+            Icon(
+                painter = painterResource(id = R.drawable.settings),
+                contentDescription = stringResource(R.string.title_settings)
             )
         }
-    ) {
-        Icon(
-            painter = painterResource(id = R.drawable.music_history),
-            contentDescription = stringResource(R.string.title_history)
-        )
-    }
 
-    IconButton(
-        onClick = {
-            context.startActivity(
-                Intent(context, BookmarksActivity::class.java)
+        IconButton(
+            onClick = {
+                context.startActivity(
+                    Intent(context, HistoryActivity::class.java)
+                )
+            }
+        ) {
+            Icon(
+                painter = painterResource(id = R.drawable.music_history),
+                contentDescription = stringResource(R.string.title_history)
             )
         }
-    ) {
-        Icon(
-            painter = painterResource(id = R.drawable.bookmarks),
-            contentDescription = stringResource(R.string.title_activity_bookmarks)
-        )
+
+        IconButton(
+            onClick = {
+                context.startActivity(
+                    Intent(context, BookmarksActivity::class.java)
+                )
+            }
+        ) {
+            Icon(
+                painter = painterResource(id = R.drawable.bookmarks),
+                contentDescription = stringResource(R.string.title_activity_bookmarks)
+            )
+        }
     }
 }
 
@@ -305,7 +305,6 @@ private fun PlayerContent(
     backgroundImageAlpha: Animatable<Float, AnimationVector1D>,
     blurRadius: Dp,
     floatingBookmarkIds: List<Long>,
-    isCompactHeight: Boolean,
     contentInsets: WindowInsets,
     onTogglePlayback: () -> Unit,
     onLike: () -> Unit,
@@ -334,43 +333,13 @@ private fun PlayerContent(
                 .fillMaxSize()
                 .windowInsetsPadding(contentInsets)
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 8.dp, start = 8.dp, end = 8.dp),
-                verticalAlignment = Alignment.Top
+            SloganWithFloatingNavButtons(
+                sloganText = sloganText,
+                sloganAlphaProvider = { sloganAlpha.value },
+                sloganBackgroundAlphaProvider = sloganBackgroundAlphaProvider,
+                blurRadius = blurRadius
             ) {
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(top = 8.dp, start = 8.dp, end = 8.dp),
-                    contentAlignment = Alignment.TopCenter
-                ) {
-                    Text(
-                        text = sloganText,
-                        color = Color(0xFF888844),
-                        modifier = Modifier
-                            .blur(blurRadius)
-                            .graphicsLayer { alpha = sloganAlpha.value }
-                            .drawBehind {
-                                drawRoundRect(
-                                    color = Color.Black.copy(alpha = sloganBackgroundAlphaProvider()),
-                                    cornerRadius = CornerRadius(8.dp.toPx())
-                                )
-                            }
-                            .padding(horizontal = 12.dp, vertical = 6.dp)
-                    )
-                }
-
-                if (isCompactHeight) {
-                    Row {
-                        PlayerNavButtons(context)
-                    }
-                } else {
-                    Column {
-                        PlayerNavButtons(context)
-                    }
-                }
+                PlayerNavButtons(context)
             }
 
             Box(
@@ -513,7 +482,6 @@ fun PlayerScreen(
     val windowWidthDp = with(density) { windowSize.width.toDp() }
     val windowHeightDp = with(density) { windowSize.height.toDp() }
     val useSideBySideLayout = windowWidthDp >= 600.dp && windowWidthDp > windowHeightDp
-    val isCompactHeight = windowHeightDp < 500.dp
 
     val rootModifier = modifier
         .fillMaxSize()
@@ -553,7 +521,6 @@ fun PlayerScreen(
                     backgroundImageAlpha = backgroundImageAlpha,
                     blurRadius = blurRadius,
                     floatingBookmarkIds = floatingBookmarkIds,
-                    isCompactHeight = isCompactHeight,
                     contentInsets = WindowInsets.systemBars
                         .union(WindowInsets.displayCutout)
                         .only(WindowInsetsSides.Top + WindowInsetsSides.Bottom + WindowInsetsSides.Start),
@@ -603,7 +570,6 @@ fun PlayerScreen(
                     backgroundImageAlpha = backgroundImageAlpha,
                     blurRadius = blurRadius,
                     floatingBookmarkIds = floatingBookmarkIds,
-                    isCompactHeight = isCompactHeight,
                     contentInsets = WindowInsets.safeDrawing.only(
                         WindowInsetsSides.Top + WindowInsetsSides.Horizontal
                     ),
