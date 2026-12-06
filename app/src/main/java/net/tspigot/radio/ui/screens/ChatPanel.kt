@@ -203,7 +203,10 @@ fun ChatPanel(
             .then(if (isExpanded) Modifier.statusBarsPadding() else Modifier)
             .imePadding()
     ) {
-        Box(
+        HorizontalDivider()
+        Spacer(modifier = Modifier.height(4.dp))
+
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .pointerInput(isExpanded) {
@@ -223,51 +226,57 @@ fun ChatPanel(
                             totalDrag += dragAmount
                         }
                     )
-                }
-                .clickable { onToggleExpand() }
-                .padding(vertical = 10.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                painter = painterResource(R.drawable.more_horiz),
-                contentDescription = if (isExpanded) {
-                    stringResource(R.string.content_desc_collapse_chat)
-                } else {
-                    stringResource(R.string.content_desc_expand_chat)
                 },
-                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
-                modifier = Modifier
-                    .width(36.dp)
-                    .height(24.dp)
-            )
-        }
-
-        HorizontalDivider()
-        Spacer(modifier = Modifier.height(8.dp))
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = if (state.connected) {
-                    stringResource(R.string.title_chat)
-                } else {
-                    stringResource(R.string.title_chat_offline)
-                },
-                style = MaterialTheme.typography.titleSmall,
+            Row(
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = if (state.connected) {
+                        stringResource(R.string.title_chat)
+                    } else {
+                        stringResource(R.string.title_chat_offline)
+                    },
+                    style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier.padding(end = 6.dp)
+                )
+                if (!state.connected) {
+                    Icon(
+                        painter = painterResource(R.drawable.refresh),
+                        contentDescription = stringResource(R.string.action_refresh),
+                        modifier = Modifier
+                            .size(18.dp)
+                            .clickable {
+                                onReconnect()
+                            }
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.weight(1f))
+
+            Box(
                 modifier = Modifier
-                    .padding(end = 6.dp)
-            )
-            if (!state.connected) {
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = ripple(bounded = false, radius = 18.dp),
+                        onClick = onToggleExpand
+                    )
+                    .padding(horizontal = 8.dp, vertical = 2.dp),
+                contentAlignment = Alignment.Center
+            ) {
                 Icon(
-                    painter = painterResource(R.drawable.refresh),
-                    contentDescription = stringResource(R.string.action_refresh),
+                    painter = painterResource(R.drawable.more_horiz),
+                    contentDescription = if (isExpanded) {
+                        stringResource(R.string.content_desc_collapse_chat)
+                    } else {
+                        stringResource(R.string.content_desc_expand_chat)
+                    },
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
                     modifier = Modifier
-                        .size(18.dp)
-                        .clickable {
-                            onReconnect()
-                        }
+                        .width(36.dp)
+                        .height(24.dp)
                 )
             }
 
