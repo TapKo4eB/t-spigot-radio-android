@@ -67,6 +67,17 @@ class HistoryActivity : ComponentActivity() {
     }
 }
 
+internal fun keyHistoryEntries(entries: List<NowPlaying>): List<Pair<String, NowPlaying>> {
+    val seen = HashMap<String, Int>(entries.size)
+    return entries.map { entry ->
+        val baseKey = "${entry.id}-${entry.lastPlayEpoch}-${entry.title}-${entry.artist}"
+        val occurrence = seen.getOrDefault(baseKey, 0)
+        seen[baseKey] = occurrence + 1
+        val uniqueKey = if (occurrence == 0) baseKey else "$baseKey#$occurrence"
+        uniqueKey to entry
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HistoryScreen(
@@ -78,6 +89,7 @@ fun HistoryScreen(
     val entries = state.entries
     val showAll = state.showAll
     val visibleEntries = remember(entries, showAll) { state.visibleEntries }
+    val keyedEntries = remember(visibleEntries) { keyHistoryEntries(visibleEntries) }
 
     val timeFormat = remember { SimpleDateFormat("HH:mm:ss", Locale.getDefault()) }
 
@@ -130,61 +142,60 @@ fun HistoryScreen(
         }
     ) { padding ->
         Box(modifier = Modifier.fillMaxSize().padding(padding)) {
-            SelectionContainer {
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    items(visibleEntries, key = { "${it.id}-${it.lastPlayEpoch}" }) { entry ->
-                        val entryKey = "${entry.id}-${entry.lastPlayEpoch}"
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                items(keyedEntries, key = { it.first }) { (entryKey, entry) ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth().animateItem(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        SelectionContainer(modifier = Modifier.weight(1f)) {
+                            HistoryLine(entry, timeFormat)
+                        }
 
-                        Row(
-                            modifier = Modifier.fillMaxWidth().animateItem(),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            HistoryLine(entry, timeFormat, Modifier.weight(1f))
-
-                            Box {
-                                IconButton(onClick = { menuExpandedFor = entryKey }) {
-                                    Icon(
-                                        painter = painterResource(R.drawable.more_vert),
-                                        contentDescription = stringResource(R.string.content_desc_more_options)
-                                    )
-                                }
-                                DropdownMenu(
-                                    expanded = menuExpandedFor == entryKey,
-                                    onDismissRequest = { menuExpandedFor = null }
-                                ) {
-                                    DropdownMenuItem(
-                                        text = { Text(stringResource(R.string.action_bookmark)) },
-                                        leadingIcon = {
-                                            Icon(
-                                                painter = painterResource(R.drawable.bookmark_add),
-                                                contentDescription = null
-                                            )
-                                        },
-                                        onClick = {
-                                            menuExpandedFor = null
-                                            val added = onBookmark(entry)
-                                            val msg = if (added) {
-                                                context.applicationContext.getString(R.string.toast_song_bookmarked)
-                                            } else {
-                                                context.applicationContext.getString(R.string.toast_song_already_bookmarked)
-                                            }
-                                            toast.show(msg)
+                        Box {
+                            IconButton(onClick = { menuExpandedFor = entryKey }) {
+                                Icon(
+                                    painter = painterResource(R.drawable.more_vert),
+                                    contentDescription = stringResource(R.string.content_desc_more_options)
+                                )
+                            }
+                            DropdownMenu(
+                                expanded = menuExpandedFor == entryKey,
+                                onDismissRequest = { menuExpandedFor = null }
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.action_bookmark)) },
+                                    leadingIcon = {
+                                        Icon(
+                                            painter = painterResource(R.drawable.bookmark_add),
+                                            contentDescription = null
+                                        )
+                                    },
+                                    onClick = {
+                                        menuExpandedFor = null
+                                        val added = onBookmark(entry)
+                                        val msg = if (added) {
+                                            context.applicationContext.getString(R.string.toast_song_bookmarked)
+                                        } else {
+                                            context.applicationContext.getString(R.string.toast_song_already_bookmarked)
                                         }
-                                    )
-                                }
+                                        toast.show(msg)
+                                    }
+                                )
                             }
                         }
                     }
                 }
-                TimedToastHost(
-                    controller = toast,
-                    modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp)
-                )
             }
+
+            TimedToastHost(
+                controller = toast,
+                modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp)
+            )
         }
     }
 }
