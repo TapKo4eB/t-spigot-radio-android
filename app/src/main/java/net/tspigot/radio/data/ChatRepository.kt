@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import net.tspigot.radio.AppSettings
 import net.tspigot.radio.util.ChatTtsHelper
@@ -40,23 +41,25 @@ object ChatRepository {
     private var socket: WebSocket? = null
     private var sentNameOnSocket: String? = null
     private var reconnectJob: Job? = null
+    private var consumerJob: Job? = null
     private var generation = 0
     private var isStarted = false
+    private val activeClients = mutableSetOf<Any>()
     var isPlaybackActive: Boolean = false
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var ttsHelper: ChatTtsHelper? = null
-    private var appContext: Context? = null
 
-    fun start(context: Context) {
-        appContext = context.applicationContext
+    fun acquire(context: Context, client: Any) {
+        activeClients.add(client)
         _isTtsEnabled.value = AppSettings.getTtsEnabled(context)
         if (isStarted) return
         isStarted = true
         ttsHelper = ChatTtsHelper(context.applicationContext)
 
-        scope.launch {
-            while (isStarted) {
+        consumerJob?.cancel()
+        consumerJob = scope.launch {
+            while (isActive) {
                 val batch = store.applyNextBatch()
                 _receivedCount.update { it + batch.addedCount }
                 if (batch.cleared) {
@@ -72,13 +75,24 @@ object ChatRepository {
         reconnect()
     }
 
-    fun stop() {
+    fun release(client: Any) {
+        if (!activeClients.remove(client)) return
+        if (activeClients.isEmpty()) {
+            stop()
+        }
+    }
+
+    private fun stop() {
         isStarted = false
         ++generation
+        consumerJob?.cancel()
+        consumerJob = null
         reconnectJob?.cancel()
         reconnectJob = null
         socket?.close(1000, "service stop")
         socket = null
+        sentNameOnSocket = null
+        _connected.value = false
         ttsHelper?.shutdown()
         ttsHelper = null
     }
