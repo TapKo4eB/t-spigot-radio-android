@@ -33,17 +33,12 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import net.tspigot.radio.AppConfig
 import net.tspigot.radio.data.ChatRepository
-import net.tspigot.radio.data.NetworkClient
-import net.tspigot.radio.data.NowPlaying
 import net.tspigot.radio.data.NowPlayingResponse
-import net.tspigot.radio.data.optNonBlankString
+import net.tspigot.radio.data.RadioApi
 import net.tspigot.radio.ui.activities.MainActivity
 import net.tspigot.radio.widget.RadioWidget
-import okhttp3.Request
-import org.json.JSONArray
 import kotlin.time.Duration.Companion.seconds
 
 class PlaybackService : MediaSessionService() {
@@ -183,7 +178,7 @@ class PlaybackService : MediaSessionService() {
 
         trackJob = serviceScope.launch {
             while (isActive) {
-                val response = fetchCurrentTracks()
+                val response = RadioApi.nowPlaying()
                 if (response.tracks.isNotEmpty()) {
                     updateMetadata(response)
                 }
@@ -242,41 +237,6 @@ class PlaybackService : MediaSessionService() {
             .build()
 
         player.replaceMediaItem(0, updatedItem)
-    }
-
-    private suspend fun fetchCurrentTracks(): NowPlayingResponse = withContext(Dispatchers.IO) {
-        try {
-            val request = Request.Builder()
-                .url("https://radio.tspigot.net/api/nowPlaying")
-                .header("User-Agent", AppConfig.userAgent)
-                .build()
-
-            NetworkClient.okHttpClient.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) return@withContext NowPlayingResponse()
-
-                val responseBodyText = response.body.string()
-                if (responseBodyText.isBlank()) return@withContext NowPlayingResponse()
-
-                val jsonArray = JSONArray(responseBodyText)
-                if (jsonArray.length() == 0) return@withContext NowPlayingResponse()
-
-                val tracks = mutableListOf<NowPlaying>()
-                for (i in 0 until jsonArray.length()) {
-                    val trackJson = jsonArray.getJSONObject(i)
-                    tracks.add(
-                        NowPlaying(
-                            title = trackJson.optNonBlankString("title") ?: "Unknown track",
-                            artist = trackJson.optNonBlankString("artist") ?: "Unknown artist",
-                            type = trackJson.optNonBlankString("type")
-                        )
-                    )
-                }
-
-                NowPlayingResponse(tracks = tracks)
-            }
-        } catch (_: Exception) {
-            NowPlayingResponse()
-        }
     }
 
     @OptIn(UnstableApi::class)
