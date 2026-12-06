@@ -189,26 +189,24 @@ internal object ChatSocketClient {
 
 internal fun parseChatMessage(obj: JSONObject): ChatMessage? {
     return try {
-        val type = obj.optString("type")
-        // Missing/blank ids would collide as LazyColumn keys and crash the list.
-        val id = obj.optString("id").ifBlank { syntheticId("gen") }
-        val timestamp = obj.optLong("timestamp", 0L)
+        val type = obj.optNonEmptyString("type")
+        // Missing/blank/null ids would collide as LazyColumn keys and crash the list.
+        val id = obj.optNonBlankString("id") ?: syntheticId("gen")
+        val timestamp = obj.optLongOrNull("timestamp") ?: 0L
 
         when (type) {
             "message" -> ChatMessage(
                 id = id,
                 kind = ChatMessageKind.Normal,
-                text = "${obj.optString(
-                    "username",
-                    "anon")}: ${obj.optString("text", "")}",
+                text = "${obj.optNonBlankString("username") ?: "anon"}: ${obj.optNonEmptyString("text") ?: ""}",
                 timestamp = timestamp
             )
 
             "like" -> {
-                val username = obj.optString("username", "anon")
+                val username = obj.optNonBlankString("username") ?: "anon"
                 val track = obj.optJSONObject("track")
-                val song = track?.optString("title", "Unknown song") ?: "Unknown song"
-                val author = track?.optString("artist", "Unknown author") ?: "Unknown author"
+                val song = track?.optNonBlankString("title") ?: "Unknown song"
+                val author = track?.optNonBlankString("artist") ?: "Unknown author"
 
                 ChatMessage(
                     id = id,
@@ -221,7 +219,7 @@ internal fun parseChatMessage(obj: JSONObject): ChatMessage? {
             "system" -> ChatMessage(
                 id = id,
                 kind = ChatMessageKind.System,
-                text = obj.optString("text", ""),
+                text = obj.optNonEmptyString("text") ?: "",
                 timestamp = timestamp
             )
 
