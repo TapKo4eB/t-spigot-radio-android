@@ -1,5 +1,6 @@
 package net.tspigot.radio.ui.screens
 
+import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import androidx.compose.animation.AnimatedContent
@@ -7,13 +8,16 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
@@ -28,13 +32,22 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -58,7 +71,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
@@ -67,6 +82,7 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import net.tspigot.radio.ui.activities.BookmarksActivity
@@ -233,6 +249,203 @@ private fun BoxScope.FloatingBookmarkIcon(onFinished: () -> Unit) {
     )
 }
 
+@Composable
+private fun PlayerNavButtons(context: Context) {
+    IconButton(
+        onClick = {
+            context.startActivity(Intent(context, SettingsActivity::class.java))
+        }
+    ) {
+        Icon(
+            painter = painterResource(id = R.drawable.settings),
+            contentDescription = stringResource(R.string.title_settings)
+        )
+    }
+
+    IconButton(
+        onClick = {
+            context.startActivity(
+                Intent(context, HistoryActivity::class.java)
+            )
+        }
+    ) {
+        Icon(
+            painter = painterResource(id = R.drawable.music_history),
+            contentDescription = stringResource(R.string.title_history)
+        )
+    }
+
+    IconButton(
+        onClick = {
+            context.startActivity(
+                Intent(context, BookmarksActivity::class.java)
+            )
+        }
+    ) {
+        Icon(
+            painter = painterResource(id = R.drawable.bookmarks),
+            contentDescription = stringResource(R.string.title_activity_bookmarks)
+        )
+    }
+}
+
+@Composable
+private fun PlayerContent(
+    state: PlayerUiState,
+    chatConnected: Boolean,
+    sloganText: String,
+    sloganAlpha: Animatable<Float, AnimationVector1D>,
+    sloganBackgroundAlphaProvider: () -> Float,
+    backgroundImage: Bitmap?,
+    backgroundImageAlpha: Animatable<Float, AnimationVector1D>,
+    blurRadius: Dp,
+    floatingBookmarkIds: List<Long>,
+    isCompactHeight: Boolean,
+    contentInsets: WindowInsets,
+    onTogglePlayback: () -> Unit,
+    onLike: () -> Unit,
+    onFloatingBookmarkFinished: (Long) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+
+    Box(modifier = modifier.fillMaxSize()) {
+        backgroundImage?.let { image ->
+            val bitmap = remember(image) { image.asImageBitmap() }
+            Image(
+                bitmap = bitmap,
+                contentDescription = null,
+                contentScale = ContentScale.FillWidth,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .graphicsLayer { alpha = backgroundImageAlpha.value }
+                    .blur(blurRadius)
+            )
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .windowInsetsPadding(contentInsets)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 8.dp, start = 8.dp, end = 8.dp),
+                verticalAlignment = Alignment.Top
+            ) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(top = 8.dp, start = 8.dp, end = 8.dp),
+                    contentAlignment = Alignment.TopCenter
+                ) {
+                    Text(
+                        text = sloganText,
+                        color = Color(0xFF888844),
+                        modifier = Modifier
+                            .blur(blurRadius)
+                            .graphicsLayer { alpha = sloganAlpha.value }
+                            .drawBehind {
+                                drawRoundRect(
+                                    color = Color.Black.copy(alpha = sloganBackgroundAlphaProvider()),
+                                    cornerRadius = CornerRadius(8.dp.toPx())
+                                )
+                            }
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                    )
+                }
+
+                if (isCompactHeight) {
+                    Row {
+                        PlayerNavButtons(context)
+                    }
+                } else {
+                    Column {
+                        PlayerNavButtons(context)
+                    }
+                }
+            }
+
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    SongInfoDisplay(
+                        mainTitle = state.mainTitle,
+                        mainArtist = state.mainArtist,
+                        otherTracks = state.otherTracks
+                    )
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Button(
+                            enabled = state.connected,
+                            onClick = onTogglePlayback
+                        ) {
+                            Text(
+                                text = when {
+                                    !state.connected -> stringResource(R.string.action_connecting)
+                                    state.userWantsPlaying -> stringResource(R.string.action_pause)
+                                    else -> stringResource(R.string.action_play)
+                                }
+                            )
+                        }
+
+                        Box {
+                            IconButton(
+                                enabled = chatConnected,
+                                onClick = onLike
+                            ) {
+                                Icon(
+                                    painter = painterResource(
+                                        id = if (state.isFavorited) {
+                                            R.drawable.favorite_filled
+                                        } else {
+                                            R.drawable.favorite
+                                        }
+                                    ),
+                                    contentDescription = if (state.isFavorited) {
+                                        stringResource(R.string.content_desc_liked)
+                                    } else {
+                                        stringResource(R.string.content_desc_like)
+                                    }
+                                )
+                            }
+
+                            floatingBookmarkIds.forEach { id ->
+                                key(id) {
+                                    FloatingBookmarkIcon(onFinished = { onFloatingBookmarkFinished(id) })
+                                }
+                            }
+                        }
+                    }
+
+                    if (state.statusMessage != null) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(text = state.statusMessage)
+                    }
+                }
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PlayerScreen(
@@ -246,8 +459,6 @@ fun PlayerScreen(
     onToggleChatTts: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val context = LocalContext.current
-
     val focusManager = LocalFocusManager.current
 
     val keyboardVisible = WindowInsets.isImeVisible
@@ -265,13 +476,6 @@ fun PlayerScreen(
         animationSpec = tween(durationMillis = 250),
         label = "sloganBackgroundAlpha"
     )
-
-    val userWantsPlaying = state.userWantsPlaying
-    val mainTitle = state.mainTitle
-    val mainArtist = state.mainArtist
-    val otherTracks = state.otherTracks
-    val statusMessage = state.statusMessage
-    val isFavorited = state.isFavorited
 
     val sloganAlpha = remember { Animatable(0f) }
 
@@ -299,199 +503,131 @@ fun PlayerScreen(
 
     var isChatExpanded by rememberSaveable { mutableStateOf(false) }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .consumeWindowInsets(WindowInsets(0, 0, 0, 0))
-            .pointerInput(Unit) {
-                detectTapGestures(onTap = {
-                    focusManager.clearFocus()
-                })
-            }
-    ) {
-        AnimatedVisibility(
-            visible = !isChatExpanded,
-            enter = fadeIn(tween(300)) + expandVertically(tween(300)),
-            exit = fadeOut(tween(300)) + shrinkVertically(tween(300)),
-            modifier = Modifier.weight(1f, fill = true)
-        ) {
-            Box(
-                modifier = Modifier.fillMaxSize()
-            ) {
-            backgroundImage?.let { image ->
-                val bitmap = remember(image) { image.asImageBitmap() }
-                Image(
-                    bitmap = bitmap,
-                    contentDescription = null,
-                    contentScale = ContentScale.FillWidth,
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .fillMaxWidth()
-                        .graphicsLayer { alpha = backgroundImageAlpha.value }
-                        .blur(blurRadius)
-                )
-            }
+    val windowSize = LocalWindowInfo.current.containerSize
+    val density = LocalDensity.current
+    val windowWidthDp = with(density) { windowSize.width.toDp() }
+    val windowHeightDp = with(density) { windowSize.height.toDp() }
+    val useSideBySideLayout = windowWidthDp >= 600.dp && windowWidthDp > windowHeightDp
+    val isCompactHeight = windowHeightDp < 500.dp
 
-            Row(
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .fillMaxWidth()
-                    .padding(top = 32.dp, start = 8.dp, end = 8.dp),
-                verticalAlignment = Alignment.Top
-            ) {
+    val rootModifier = modifier
+        .fillMaxSize()
+        .pointerInput(Unit) {
+            detectTapGestures(onTap = {
+                focusManager.clearFocus()
+            })
+        }
 
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(top = 8.dp, start = 8.dp, end = 8.dp),
-                    contentAlignment = Alignment.TopCenter
-                ) {
-                    Text(
-                        text = sloganText,
-                        color = Color(0xFF888844),
-                        modifier = Modifier
-                            .blur(blurRadius)
-                            .graphicsLayer { alpha = sloganAlpha.value }
-                            .drawBehind {
-                                drawRoundRect(
-                                    color = Color.Black.copy(alpha = sloganBackgroundAlpha),
-                                    cornerRadius = CornerRadius(8.dp.toPx())
-                                )
-                            }
-                            .padding(horizontal = 12.dp, vertical = 6.dp)
-                    )
-                }
-
-                Column {
-                    IconButton(
-                        onClick = {
-                            context.startActivity(Intent(context, SettingsActivity::class.java))
-                        }
-                    ) {
-                        Icon(
-                            painter = painterResource(id = R.drawable.settings),
-                            contentDescription = stringResource(R.string.title_settings)
-                        )
-                    }
-
-                    IconButton(
-                        onClick = {
-                            context.startActivity(
-                                Intent(context, HistoryActivity::class.java)
-                            )
-                        }
-                    ) {
-                        Icon(
-                            painter = painterResource(id = R.drawable.music_history),
-                            contentDescription = stringResource(R.string.title_history)
-                        )
-                    }
-
-                    IconButton(
-                        onClick = {
-                            context.startActivity(Intent(
-                                context,
-                                BookmarksActivity::class.java))
-                        }
-                    ) {
-                        Icon(
-                            painter = painterResource(id = R.drawable.bookmarks),
-                            contentDescription = stringResource(R.string.title_activity_bookmarks)
-                        )
-                    }
-                }
-            }
-
-            Column(
-                modifier = Modifier.align(Alignment.Center),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
-            ) {
-                SongInfoDisplay(
-                    mainTitle = mainTitle,
-                    mainArtist = mainArtist,
-                    otherTracks = otherTracks
-                )
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Button(
-                        modifier = modifier,
-                        enabled = state.connected,
-                        onClick = onTogglePlayback
-                    ) {
-                        Text(
-                            text = when {
-                                !state.connected -> stringResource(R.string.action_connecting)
-                                userWantsPlaying -> stringResource(R.string.action_pause)
-                                else -> stringResource(R.string.action_play)
-                            }
-                        )
-                    }
-
-                    Box {
-                        IconButton(
-                            enabled = chatState.connected,
-                            onClick = {
-                                if (onLike()) {
-                                    floatingBookmarkIds = floatingBookmarkIds + System.nanoTime()
-                                }
-                            }
-                        ) {
-                            Icon(
-                                painter = painterResource(
-                                    id = if (isFavorited) {
-                                        R.drawable.favorite_filled
-                                    } else {
-                                        R.drawable.favorite
-                                    }
-                                ),
-                                contentDescription = if (isFavorited) {
-                                    stringResource(R.string.content_desc_liked)
-                                } else {
-                                    stringResource(R.string.content_desc_like)
-                                }
-                            )
-                        }
-
-                        floatingBookmarkIds.forEach { id ->
-                            key(id) {
-                                FloatingBookmarkIcon(onFinished = { floatingBookmarkIds = floatingBookmarkIds - id })
-                            }
-                        }
-                    }
-                }
-
-                if (statusMessage != null) {
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(text = statusMessage)
-                }
-            }
+    val handleLike = {
+        if (onLike()) {
+            floatingBookmarkIds = floatingBookmarkIds + System.nanoTime()
         }
     }
 
-        ChatPanel(
-            state = chatState,
-            onInputChange = onChatInputChange,
-            onSend = onSendChat,
-            onReconnect = onReconnectChat,
-            onToggleTts = onToggleChatTts,
-            isExpanded = isChatExpanded,
-            onToggleExpand = { isChatExpanded = !isChatExpanded },
-            modifier = if (isChatExpanded) {
-                Modifier
+    val handleFloatingBookmarkFinished: (Long) -> Unit = { id ->
+        floatingBookmarkIds = floatingBookmarkIds - id
+    }
+
+    if (useSideBySideLayout) {
+        Row(modifier = rootModifier) {
+            AnimatedVisibility(
+                visible = !isChatExpanded,
+                enter = fadeIn(tween(300)) + expandHorizontally(tween(300)),
+                exit = fadeOut(tween(300)) + shrinkHorizontally(tween(300)),
+                modifier = Modifier
                     .weight(1f)
-                    .padding(horizontal = 12.dp)
-                    .padding(bottom = 12.dp)
-            } else {
-                Modifier
-                    .padding(horizontal = 12.dp)
-                    .padding(bottom = 12.dp)
+                    .fillMaxHeight()
+            ) {
+                PlayerContent(
+                    state = state,
+                    chatConnected = chatState.connected,
+                    sloganText = sloganText,
+                    sloganAlpha = sloganAlpha,
+                    sloganBackgroundAlphaProvider = { sloganBackgroundAlpha },
+                    backgroundImage = backgroundImage,
+                    backgroundImageAlpha = backgroundImageAlpha,
+                    blurRadius = blurRadius,
+                    floatingBookmarkIds = floatingBookmarkIds,
+                    isCompactHeight = isCompactHeight,
+                    contentInsets = WindowInsets.systemBars
+                        .union(WindowInsets.displayCutout)
+                        .only(WindowInsetsSides.Top + WindowInsetsSides.Bottom + WindowInsetsSides.Start),
+                    onTogglePlayback = onTogglePlayback,
+                    onLike = handleLike,
+                    onFloatingBookmarkFinished = handleFloatingBookmarkFinished
+                )
             }
-        )
+
+            ChatPanel(
+                state = chatState,
+                onInputChange = onChatInputChange,
+                onSend = onSendChat,
+                onReconnect = onReconnectChat,
+                onToggleTts = onToggleChatTts,
+                isExpanded = isChatExpanded,
+                onToggleExpand = { isChatExpanded = !isChatExpanded },
+                fillAvailableHeight = true,
+                windowInsets = if (isChatExpanded) {
+                    WindowInsets.safeDrawing
+                } else {
+                    WindowInsets.safeDrawing.only(
+                        WindowInsetsSides.Top + WindowInsetsSides.Bottom + WindowInsetsSides.End
+                    )
+                },
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .padding(horizontal = 12.dp, vertical = 12.dp)
+            )
+        }
+    } else {
+        Column(modifier = rootModifier) {
+            AnimatedVisibility(
+                visible = !isChatExpanded,
+                enter = fadeIn(tween(300)) + expandVertically(tween(300)),
+                exit = fadeOut(tween(300)) + shrinkVertically(tween(300)),
+                modifier = Modifier.weight(1f, fill = true)
+            ) {
+                PlayerContent(
+                    state = state,
+                    chatConnected = chatState.connected,
+                    sloganText = sloganText,
+                    sloganAlpha = sloganAlpha,
+                    sloganBackgroundAlphaProvider = { sloganBackgroundAlpha },
+                    backgroundImage = backgroundImage,
+                    backgroundImageAlpha = backgroundImageAlpha,
+                    blurRadius = blurRadius,
+                    floatingBookmarkIds = floatingBookmarkIds,
+                    isCompactHeight = isCompactHeight,
+                    contentInsets = WindowInsets.safeDrawing.only(
+                        WindowInsetsSides.Top + WindowInsetsSides.Horizontal
+                    ),
+                    onTogglePlayback = onTogglePlayback,
+                    onLike = handleLike,
+                    onFloatingBookmarkFinished = handleFloatingBookmarkFinished
+                )
+            }
+
+            ChatPanel(
+                state = chatState,
+                onInputChange = onChatInputChange,
+                onSend = onSendChat,
+                onReconnect = onReconnectChat,
+                onToggleTts = onToggleChatTts,
+                isExpanded = isChatExpanded,
+                onToggleExpand = { isChatExpanded = !isChatExpanded },
+                fillAvailableHeight = isChatExpanded,
+                windowInsets = if (isChatExpanded) {
+                    WindowInsets.safeDrawing
+                } else {
+                    WindowInsets.safeDrawing.only(
+                        WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal
+                    )
+                },
+                modifier = (if (isChatExpanded) Modifier.weight(1f) else Modifier)
+                    .padding(horizontal = 12.dp)
+                    .padding(bottom = 12.dp)
+            )
+        }
     }
 }
