@@ -200,7 +200,7 @@ class PlaybackService : MediaSessionService() {
         val toggleTtsCommand = SessionCommand(ACTION_TOGGLE_TTS, Bundle.EMPTY)
         val ttsButton = CommandButton.Builder(CommandButton.ICON_UNDEFINED)
             .setDisplayName(if (ttsEnabled) "TTS On" else "TTS Off")
-            .setIconResId(if (ttsEnabled) R.drawable.text_to_speech else R.drawable.text_to_speech_off)
+            .setCustomIconResId(if (ttsEnabled) R.drawable.text_to_speech else R.drawable.text_to_speech_off)
             .setSessionCommand(toggleTtsCommand)
             .build()
 
