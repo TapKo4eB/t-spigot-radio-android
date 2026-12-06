@@ -1,7 +1,6 @@
 package net.tspigot.radio.service
 
 import android.app.PendingIntent
-import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import android.os.Bundle
@@ -199,7 +198,7 @@ class PlaybackService : MediaSessionService() {
         val ttsEnabled = AppSettings.getTtsEnabled(this)
         val toggleTtsCommand = SessionCommand(ACTION_TOGGLE_TTS, Bundle.EMPTY)
         val ttsButton = CommandButton.Builder(CommandButton.ICON_UNDEFINED)
-            .setDisplayName(if (ttsEnabled) "TTS On" else "TTS Off")
+            .setDisplayName(getString(if (ttsEnabled) R.string.tts_on else R.string.tts_off))
             .setCustomIconResId(if (ttsEnabled) R.drawable.text_to_speech else R.drawable.text_to_speech_off)
             .setSessionCommand(toggleTtsCommand)
             .build()
@@ -217,8 +216,10 @@ class PlaybackService : MediaSessionService() {
         // Every OTHER track is shown, in order, after the main track.
         val otherTracks = response.tracks.filter { it.type in OTHER_TYPES }
 
-        val title = mainTrack.title ?: "Unknown track"
-        val artist = mainTrack.artist ?: "Unknown artist"
+        val unknownTrack = getString(R.string.unknown_track)
+        val unknownArtist = getString(R.string.unknown_artist)
+        val title = mainTrack.title ?: unknownTrack
+        val artist = mainTrack.artist ?: unknownArtist
 
         val extras = currentItem.mediaMetadata.extras?.let(::Bundle) ?: Bundle()
         mainTrack.id?.let { extras.putInt(EXTRA_MAIN_ID, it) } ?: extras.remove(EXTRA_MAIN_ID)
@@ -228,11 +229,11 @@ class PlaybackService : MediaSessionService() {
         if (otherTracks.isNotEmpty()) {
             extras.putStringArrayList(
                 EXTRA_OTHER_TITLES,
-                ArrayList(otherTracks.map { it.title ?: "Unknown track" })
+                ArrayList(otherTracks.map { it.title ?: unknownTrack })
             )
             extras.putStringArrayList(
                 EXTRA_OTHER_ARTISTS,
-                ArrayList(otherTracks.map { it.artist ?: "Unknown artist" })
+                ArrayList(otherTracks.map { it.artist ?: unknownArtist })
             )
         } else {
             extras.remove(EXTRA_OTHER_TITLES)

@@ -91,7 +91,9 @@ class RadioWidget : GlanceAppWidget() {
                         provider = ImageProvider(
                             if (isPlaying) R.drawable.pause else R.drawable.play
                         ),
-                        contentDescription = if (isPlaying) "Stop" else "Play",
+                        contentDescription = context.getString(
+                            if (isPlaying) R.string.action_stop else R.string.action_play
+                        ),
                         modifier = GlanceModifier
                             .size(40.dp)
                     )

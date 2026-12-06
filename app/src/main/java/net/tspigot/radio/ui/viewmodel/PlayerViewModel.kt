@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import net.tspigot.radio.AppSettings
+import net.tspigot.radio.R
 import net.tspigot.radio.data.BookmarkStore
 import net.tspigot.radio.data.NowPlaying
 import net.tspigot.radio.data.RadioApi
@@ -44,7 +45,12 @@ data class PlayerUiState(
 )
 
 class PlayerViewModel(application: Application) : AndroidViewModel(application) {
-    private val _uiState = MutableStateFlow(PlayerUiState())
+    private val _uiState = MutableStateFlow(
+        PlayerUiState(
+            mainTitle = application.getString(R.string.app_name),
+            mainArtist = application.getString(R.string.default_artist)
+        )
+    )
     val uiState = _uiState.asStateFlow()
 
     private var controller: MediaController? = null
@@ -72,7 +78,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                     connectedController.addListener(listener)
                     updatePlayerState(connectedController)
                 } catch (_: Exception) {
-                    _uiState.update { it.copy(statusMessage = "Unable to connect to playback service") }
+                    _uiState.update {
+                        it.copy(statusMessage = application.getString(R.string.status_playback_service_error))
+                    }
                 }
             }
         }, ContextCompat.getMainExecutor(application))
@@ -153,9 +161,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     private fun updatePlayerState(player: Player) {
+        val app = getApplication<Application>()
         val metadata = player.mediaMetadata
-        val title = metadata.title?.toString() ?: "t spigot radio"
-        val artist = metadata.artist?.toString() ?: "only real music"
+        val title = metadata.title?.toString() ?: app.getString(R.string.app_name)
+        val artist = metadata.artist?.toString() ?: app.getString(R.string.default_artist)
         val extras = metadata.extras
         val mainId = extras?.takeIf { it.containsKey(PlaybackService.EXTRA_MAIN_ID) }
             ?.getInt(PlaybackService.EXTRA_MAIN_ID)
@@ -172,14 +181,14 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         val wantsPlaying = error == null && player.playWhenReady
         val status = when {
             error != null -> if (hasInternetConnection()) {
-                "Playback error (${error.errorCodeName})"
+                app.getString(R.string.status_playback_error, error.errorCodeName)
             } else {
-                "No network available"
+                app.getString(R.string.status_no_network)
             }
             wantsPlaying && !player.isPlaying -> if (hasInternetConnection()) {
-                "Buffering..."
+                app.getString(R.string.status_buffering)
             } else {
-                "No network available"
+                app.getString(R.string.status_no_network)
             }
             else -> null
         }
