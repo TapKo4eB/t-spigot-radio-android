@@ -3,9 +3,12 @@ package net.tspigot.radio.ui.viewmodel
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import net.tspigot.radio.data.BookmarkStore
 import net.tspigot.radio.data.NowPlaying
 
@@ -19,16 +22,24 @@ class BookmarksViewModel(
     private val savedStateHandle: SavedStateHandle
 ) : AndroidViewModel(application) {
     private val _uiState = MutableStateFlow(BookmarksUiState(
-        entries = BookmarkStore.getBookmarks(application),
+        entries = BookmarkStore.getCachedOrEmpty(),
         selectedKeys = savedStateHandle.get<ArrayList<String>>("selectedKeys")?.toSet().orEmpty()
     ))
     val uiState = _uiState.asStateFlow()
+    private var refreshJob: Job? = null
+
+    init {
+        refresh()
+    }
 
     fun refresh() {
-        val entries = BookmarkStore.getBookmarks(getApplication())
-        val validKeys = entries.map { it.bookmarkKey() }.toSet()
-        _uiState.update { it.copy(entries = entries) }
-        select(_uiState.value.selectedKeys.intersect(validKeys))
+        refreshJob?.cancel()
+        refreshJob = viewModelScope.launch {
+            val entries = BookmarkStore.loadBookmarks(getApplication())
+            val validKeys = entries.map { it.bookmarkKey() }.toSet()
+            _uiState.update { it.copy(entries = entries) }
+            select(_uiState.value.selectedKeys.intersect(validKeys))
+        }
     }
 
     fun select(keys: Set<String>) {

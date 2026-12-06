@@ -58,6 +58,8 @@ class PlaybackService : MediaSessionService() {
     companion object {
         const val EXTRA_OTHER_TITLES = "net.tspigot.radio.extra.OTHER_TITLES"
         const val EXTRA_OTHER_ARTISTS = "net.tspigot.radio.extra.OTHER_ARTISTS"
+        const val EXTRA_MAIN_ID = "net.tspigot.radio.extra.MAIN_ID"
+        const val EXTRA_MAIN_LAST_PLAY_EPOCH = "net.tspigot.radio.extra.MAIN_LAST_PLAY_EPOCH"
         private const val ACTION_TOGGLE_TTS = "net.tspigot.radio.action.TOGGLE_TTS"
         private val MAIN_TYPES = setOf("FULL_TRACK", "AMBIENCE", "BED", "COMMERCIAL", "BUMP")
         private val OTHER_TYPES = setOf("VOICE", "ENV", "RHYTHM")
@@ -219,6 +221,10 @@ class PlaybackService : MediaSessionService() {
         val artist = mainTrack.artist ?: "Unknown artist"
 
         val extras = currentItem.mediaMetadata.extras?.let(::Bundle) ?: Bundle()
+        mainTrack.id?.let { extras.putInt(EXTRA_MAIN_ID, it) } ?: extras.remove(EXTRA_MAIN_ID)
+        mainTrack.lastPlayEpoch?.let {
+            extras.putLong(EXTRA_MAIN_LAST_PLAY_EPOCH, it)
+        } ?: extras.remove(EXTRA_MAIN_LAST_PLAY_EPOCH)
         if (otherTracks.isNotEmpty()) {
             extras.putStringArrayList(
                 EXTRA_OTHER_TITLES,

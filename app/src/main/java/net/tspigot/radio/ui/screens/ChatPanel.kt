@@ -210,13 +210,14 @@ fun ChatPanel(
             modifier = Modifier
                 .fillMaxWidth()
                 .pointerInput(isExpanded) {
+                    val dragThresholdPx = 24.dp.toPx()
                     var totalDrag = 0f
                     detectVerticalDragGestures(
                         onDragStart = { totalDrag = 0f },
                         onDragEnd = {
-                            if (totalDrag < -30f && !isExpanded) {
+                            if (totalDrag < -dragThresholdPx && !isExpanded) {
                                 onToggleExpand()
-                            } else if (totalDrag > 30f && isExpanded) {
+                            } else if (totalDrag > dragThresholdPx && isExpanded) {
                                 onToggleExpand()
                             }
                         },

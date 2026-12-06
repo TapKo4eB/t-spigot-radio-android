@@ -37,6 +37,7 @@ class HistoryViewModel(
     fun startRefreshing() {
         if (refreshJob?.isActive == true) return
         refreshJob = viewModelScope.launch {
+            launch { BookmarkStore.loadBookmarks(getApplication()) }
             while (isActive) {
                 RadioApi.history()?.let { entries ->
                     _uiState.update { it.copy(entries = entries) }

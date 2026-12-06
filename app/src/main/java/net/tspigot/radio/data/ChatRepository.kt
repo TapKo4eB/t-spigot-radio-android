@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import net.tspigot.radio.AppSettings
+import net.tspigot.radio.BuildConfig
 import net.tspigot.radio.util.ChatTtsHelper
 import okhttp3.Response
 import okhttp3.WebSocket
@@ -52,10 +53,13 @@ object ChatRepository {
 
     fun acquire(context: Context, client: Any) {
         activeClients.add(client)
-        _isTtsEnabled.value = AppSettings.getTtsEnabled(context)
+        val ttsEnabled = AppSettings.getTtsEnabled(context)
+        _isTtsEnabled.value = ttsEnabled
+        if (ttsEnabled && ttsHelper == null) {
+            ttsHelper = ChatTtsHelper(context.applicationContext)
+        }
         if (isStarted) return
         isStarted = true
-        ttsHelper = ChatTtsHelper(context.applicationContext)
 
         consumerJob?.cancel()
         consumerJob = scope.launch {
@@ -100,8 +104,13 @@ object ChatRepository {
     fun setTtsEnabled(context: Context, enabled: Boolean) {
         AppSettings.setTtsEnabled(context, enabled)
         _isTtsEnabled.value = enabled
-        if (!enabled) {
-            stopTtsSpeech()
+        if (enabled) {
+            if (isStarted && ttsHelper == null) {
+                ttsHelper = ChatTtsHelper(context.applicationContext)
+            }
+        } else {
+            ttsHelper?.shutdown()
+            ttsHelper = null
         }
     }
 
@@ -111,6 +120,12 @@ object ChatRepository {
 
     fun stopTtsSpeech() {
         ttsHelper?.stop()
+    }
+
+    fun onChatNameCleared() {
+        if (isStarted && sentNameOnSocket != null) {
+            reconnect()
+        }
     }
 
     fun reconnect() {
@@ -131,13 +146,13 @@ object ChatRepository {
 
         val listener = object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) = publish {
-                Log.d(TAG, "WebSocket opened")
+                logDebug { "WebSocket opened" }
                 store.reset()
                 _connected.value = true
             }
 
             override fun onMessage(webSocket: WebSocket, text: String) {
-                Log.d(TAG, "Message received: $text")
+                logDebug { "Message received: $text" }
                 try {
                     val json = JSONObject(text)
                     val isHistory = json.has("history")
@@ -151,18 +166,18 @@ object ChatRepository {
             }
 
             override fun onClosing(webSocket: WebSocket, code: Int, reason: String) = publish {
-                Log.d(TAG, "WebSocket closing - Code: $code, Reason: $reason")
+                logDebug { "WebSocket closing - Code: $code, Reason: $reason" }
                 _connected.value = false
                 webSocket.close(code, reason)
             }
 
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) = publish {
-                Log.d(TAG, "WebSocket closed - Code: $code, Reason: $reason")
+                logDebug { "WebSocket closed - Code: $code, Reason: $reason" }
                 connectionLost()
             }
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) = publish {
-                Log.d(TAG, "WebSocket failure: Cause: ${t.cause} Message: ${t.message}")
+                logDebug { "WebSocket failure: Cause: ${t.cause} Message: ${t.message}" }
                 connectionLost()
             }
         }
@@ -245,7 +260,13 @@ object ChatRepository {
                 }
             }
         }
-        Log.d(TAG, "Sending in chat: $json")
+        logDebug { "Sending in chat: $json" }
         return ws.send(json)
+    }
+
+    private inline fun logDebug(message: () -> String) {
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, message())
+        }
     }
 }

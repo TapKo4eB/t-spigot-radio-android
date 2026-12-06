@@ -25,7 +25,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -74,7 +74,7 @@ private fun SettingsScreen(
     onBack: () -> Unit
 ) {
     val chatName = state.chatName
-    var showDialog by remember { mutableStateOf(false) }
+    var showDialog by rememberSaveable { mutableStateOf(false) }
     val bookmarkOnLike = state.bookmarkOnLike
 
     Scaffold(
@@ -159,7 +159,7 @@ private fun SettingsScreen(
     }
 
     if (showDialog) {
-        var draft by remember { mutableStateOf(chatName) }
+        var draft by rememberSaveable(showDialog) { mutableStateOf(chatName) }
         AlertDialog(
             onDismissRequest = { showDialog = false },
             title = { Text(stringResource(R.string.settings_set_chat_name)) },
