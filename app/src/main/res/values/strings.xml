@@ -48,6 +48,11 @@
     <string name="settings_large_buffer_subtitle">Makes you wait before playback, good for driving</string>
     <string name="settings_tts_title">System TTS settings</string>
     <string name="settings_tts_subtitle">Open Android voice and speech settings</string>
+    <string name="settings_about_app">t spigot radio android player</string>
+    <string name="settings_about_brought_by">brought to you by</string>
+    <string name="settings_about_author">GRIEFSOFT</string>
+    <string name="settings_about_version">running version %1$s</string>
+    <string name="content_desc_open_github">Open GitHub repository</string>
     <string name="content_desc_tts_toggle">Toggle Text-to-Speech</string>
 
     <string name="toast_bookmark_removed">Bookmark removed</string>
