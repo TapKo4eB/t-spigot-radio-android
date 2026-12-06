@@ -6,9 +6,12 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import net.tspigot.radio.AppConfig
+import okhttp3.HttpUrl
 import okhttp3.Request
 import okhttp3.ResponseBody
 import org.json.JSONArray
+
+private const val MAX_IMAGE_DIMENSION = 2048
 
 internal object RadioApi {
     suspend fun slogan(): String = request("/api/slogan", "text/plain, application/json") { body ->
@@ -19,9 +22,21 @@ internal object RadioApi {
         val name = request("/api/image", "text/plain") { body ->
             body.string().trim()
         }.orEmpty()
-        if (name.isBlank()) return null
-        return request("/images/$name", "image/*") { body ->
-            body.byteStream().use { BitmapFactory.decodeStream(it) }
+        val url = buildImageUrl(name) ?: return null
+        return request(url, "image/*") { body ->
+            val bytes = body.bytes()
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@request null
+
+            val options = BitmapFactory.Options().apply {
+                inSampleSize = calculateInSampleSize(
+                    width = bounds.outWidth,
+                    height = bounds.outHeight,
+                    maxDimension = MAX_IMAGE_DIMENSION
+                )
+            }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
         }
     }
 
@@ -50,10 +65,23 @@ internal object RadioApi {
         path: String,
         accept: String,
         read: (ResponseBody) -> T
+    ): T? {
+        val url = HttpUrl.Builder()
+            .scheme("https")
+            .host("radio.tspigot.net")
+            .encodedPath(path)
+            .build()
+        return request(url, accept, read)
+    }
+
+    private suspend fun <T> request(
+        url: HttpUrl,
+        accept: String,
+        read: (ResponseBody) -> T
     ): T? = withContext(Dispatchers.IO) {
         try {
             val req = Request.Builder()
-                .url("https://radio.tspigot.net$path")
+                .url(url)
                 .header("Accept", accept)
                 .header("User-Agent", AppConfig.userAgent)
                 .build()
@@ -68,4 +96,26 @@ internal object RadioApi {
             null
         }
     }
+}
+
+internal fun buildImageUrl(name: String): HttpUrl? {
+    val trimmed = name.trim()
+    if (trimmed.isEmpty()) return null
+    val segments = trimmed.split('/')
+    if (segments.any { it.isEmpty() || it == "." || it == ".." }) return null
+    return HttpUrl.Builder()
+        .scheme("https")
+        .host("radio.tspigot.net")
+        .addPathSegment("images")
+        .apply { segments.forEach { addPathSegment(it) } }
+        .build()
+}
+
+internal fun calculateInSampleSize(width: Int, height: Int, maxDimension: Int): Int {
+    if (width <= 0 || height <= 0 || maxDimension <= 0) return 1
+    var inSampleSize = 1
+    while (width / inSampleSize > maxDimension || height / inSampleSize > maxDimension) {
+        inSampleSize *= 2
+    }
+    return inSampleSize
 }
