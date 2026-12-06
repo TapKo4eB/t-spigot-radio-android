@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -15,6 +16,7 @@ import androidx.compose.ui.text.withStyle
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import net.tspigot.radio.R
 import net.tspigot.radio.data.NowPlaying
 
 object SongColors {
@@ -53,8 +55,13 @@ fun HistoryLine(track: NowPlaying, timeFormat: DateTimeFormatter, modifier: Modi
     val titleLine = remember(track.title, track.lastPlayEpoch, timeFormat) {
         buildTitleLine(track, timeFormat)
     }
-    val artistLine = remember(track.artist) {
-        if (track.artist.isNullOrBlank()) null else buildArtistLine(track)
+    val formattedArtist = if (track.artist.isNullOrBlank()) {
+        null
+    } else {
+        stringResource(R.string.track_by_artist, track.artist)
+    }
+    val artistLine = remember(formattedArtist) {
+        formattedArtist?.let { buildArtistLine(track, it) }
     }
     Column(modifier = modifier) {
         Text(text = titleLine)
@@ -79,7 +86,10 @@ fun buildTitleLine(track: NowPlaying, timeFormat: DateTimeFormatter): AnnotatedS
         }
     }
 
-fun buildArtistLine(track: NowPlaying): AnnotatedString =
+fun buildArtistLine(
+    track: NowPlaying,
+    formattedArtist: String = "by ${track.artist}"
+): AnnotatedString =
     buildAnnotatedString {
-        withStyle(SongStyles.Artist) { append("by ${track.artist}") }
+        withStyle(SongStyles.Artist) { append(formattedArtist) }
     }

@@ -15,6 +15,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import net.tspigot.radio.AppSettings
 import net.tspigot.radio.BuildConfig
+import net.tspigot.radio.R
 import net.tspigot.radio.util.ChatTtsHelper
 import okhttp3.Response
 import okhttp3.WebSocket
@@ -207,12 +208,12 @@ object ChatRepository {
             val command = parsed?.command.orEmpty()
             val args = parsed?.argsText.orEmpty()
             if (parsed == null || command !in VALID_COMMANDS) {
-                store.post(listOf(localSystemMessage("Unknown command: /$command")))
+                store.post(listOf(localSystemMessage(context.getString(R.string.chat_unknown_command, command))))
                 return true
             }
             if (command == "name") {
                 if (args.isEmpty()) {
-                    store.post(listOf(localSystemMessage("Usage: /name <username>")))
+                    store.post(listOf(localSystemMessage(context.getString(R.string.chat_usage_name))))
                 } else {
                     AppSettings.setChatName(context, args)
                     val ws = socket
@@ -226,7 +227,7 @@ object ChatRepository {
             }
             if (command == "say") {
                 if (args.isEmpty()) {
-                    store.post(listOf(localSystemMessage("Usage: /say <message>")))
+                    store.post(listOf(localSystemMessage(context.getString(R.string.chat_usage_say))))
                     return true
                 }
                 return sendUserPayload(context, JSONObject().put("type", "message").put("text", args).toString())

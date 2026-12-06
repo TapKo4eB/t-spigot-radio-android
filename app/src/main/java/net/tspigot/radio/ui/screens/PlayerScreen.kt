@@ -152,7 +152,7 @@ private fun SongInfoDisplay(
                         label = "mainArtist"
                     ) { artist ->
                         Text(
-                            text = "by $artist",
+                            text = stringResource(R.string.track_by_artist, artist),
                             color = SongColors.Artist,
                             textAlign = TextAlign.Start,
                             softWrap = true
@@ -168,7 +168,7 @@ private fun SongInfoDisplay(
 
                     Column {
                         Text(
-                            text = "with",
+                            text = stringResource(R.string.track_with),
                             color = Color(0xFF888888),
                             softWrap = true,
                             modifier = Modifier.padding(start = 8.dp)
@@ -181,6 +181,11 @@ private fun SongInfoDisplay(
                                     transitionSpec = { fadeTitleTransition() },
                                     label = "otherTrack"
                                 ) { (title, artist) ->
+                                    val byArtist = if (artist.isNotBlank()) {
+                                        stringResource(R.string.track_by_artist, artist)
+                                    } else {
+                                        null
+                                    }
                                     Text(
                                         text = buildAnnotatedString {
                                             withStyle(
@@ -191,7 +196,7 @@ private fun SongInfoDisplay(
                                             ) {
                                                 append(title)
                                             }
-                                            if (artist.isNotBlank()) {
+                                            if (byArtist != null) {
                                                 append(" ")
                                                 withStyle(
                                                     SpanStyle(
@@ -200,7 +205,7 @@ private fun SongInfoDisplay(
                                                         color = SongColors.Artist
                                                     )
                                                 ) {
-                                                    append("by $artist")
+                                                    append(byArtist)
                                                 }
                                             }
                                         },
