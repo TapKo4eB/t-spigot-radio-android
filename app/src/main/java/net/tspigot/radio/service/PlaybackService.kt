@@ -81,19 +81,9 @@ class PlaybackService : MediaSessionService() {
         mediaSourceFactory = DefaultMediaSourceFactory(this)
             .setDataSourceFactory(httpDataSourceFactory)
 
-        val isLargeBuffer = AppSettings.getLargeBuffer(this)
-        val loadControl = DefaultLoadControl.Builder()
-            .setBufferDurationsMs(
-                if (isLargeBuffer) 30_000 else DefaultLoadControl.DEFAULT_MIN_BUFFER_MS,
-                if (isLargeBuffer) 120_000 else DefaultLoadControl.DEFAULT_MAX_BUFFER_MS,
-                if (isLargeBuffer) 15_000 else DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_MS,
-                if (isLargeBuffer) 15_000 else DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS
-            )
-            .build()
-
         val exo = ExoPlayer.Builder(this)
             .setMediaSourceFactory(mediaSourceFactory)
-            .setLoadControl(loadControl)
+            .setLoadControl(buildLoadControl())
             .setAudioAttributes(audioAttributes, true)
             .setHandleAudioBecomingNoisy(true)
             .build()
@@ -120,7 +110,8 @@ class PlaybackService : MediaSessionService() {
             override fun onPlaybackStateChanged(playbackState: Int) = sync()
 
             private fun sync() {
-                val playing = exo.playWhenReady && exo.playbackState != Player.STATE_IDLE
+                val activePlayer = player ?: return
+                val playing = activePlayer.playWhenReady && activePlayer.playbackState != Player.STATE_IDLE
                 ChatRepository.isPlaybackActive = playing
                 if (!playing) {
                     ChatRepository.stopTtsSpeech()
@@ -288,13 +279,9 @@ class PlaybackService : MediaSessionService() {
     }
 
     @OptIn(UnstableApi::class)
-    private fun recreatePlayerWithNewLoadControl() {
-        val oldPlayer = player ?: return
-        val wasPlayWhenReady = oldPlayer.playWhenReady
-        val wasPlaying = oldPlayer.playbackState != Player.STATE_IDLE && wasPlayWhenReady
-
+    private fun buildLoadControl(): DefaultLoadControl {
         val isLargeBuffer = AppSettings.getLargeBuffer(this)
-        val loadControl = DefaultLoadControl.Builder()
+        return DefaultLoadControl.Builder()
             .setBufferDurationsMs(
                 if (isLargeBuffer) 30_000 else DefaultLoadControl.DEFAULT_MIN_BUFFER_MS,
                 if (isLargeBuffer) 120_000 else DefaultLoadControl.DEFAULT_MAX_BUFFER_MS,
@@ -302,22 +289,29 @@ class PlaybackService : MediaSessionService() {
                 if (isLargeBuffer) 15_000 else DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS
             )
             .build()
+    }
+
+    @OptIn(UnstableApi::class)
+    private fun recreatePlayerWithNewLoadControl() {
+        val oldPlayer = player ?: return
+        val wasPlayWhenReady = oldPlayer.playWhenReady
+        val wasPlaying = oldPlayer.playbackState != Player.STATE_IDLE && wasPlayWhenReady
+        val currentItem = oldPlayer.currentMediaItem ?: initialItem
 
         val newPlayer = ExoPlayer.Builder(this)
             .setMediaSourceFactory(mediaSourceFactory)
-            .setLoadControl(loadControl)
+            .setLoadControl(buildLoadControl())
             .setAudioAttributes(audioAttributes, true)
             .setHandleAudioBecomingNoisy(true)
             .build()
-
-        newPlayer.setMediaItem(initialItem)
-        newPlayer.addListener(widgetSync)
 
         oldPlayer.removeListener(widgetSync)
         oldPlayer.stop()
         oldPlayer.release()
 
         player = newPlayer
+        newPlayer.setMediaItem(currentItem)
+        newPlayer.addListener(widgetSync)
         mediaSession?.player = newPlayer
 
         if (wasPlaying) {
