@@ -56,6 +56,8 @@ class PlaybackService : MediaSessionService() {
     private lateinit var widgetSync: Player.Listener
 
     companion object {
+        const val EXTRA_OTHER_TITLES = "net.tspigot.radio.extra.OTHER_TITLES"
+        const val EXTRA_OTHER_ARTISTS = "net.tspigot.radio.extra.OTHER_ARTISTS"
         private const val ACTION_TOGGLE_TTS = "net.tspigot.radio.action.TOGGLE_TTS"
         private val MAIN_TYPES = setOf("FULL_TRACK", "AMBIENCE", "BED", "COMMERCIAL", "BUMP")
         private val OTHER_TYPES = setOf("VOICE", "ENV", "RHYTHM")
@@ -216,14 +218,19 @@ class PlaybackService : MediaSessionService() {
         val title = mainTrack.title ?: "Unknown track"
         val artist = mainTrack.artist ?: "Unknown artist"
 
-        val description = if (otherTracks.isNotEmpty()) {
-            "MULTI:" + otherTracks.joinToString(";;") { track ->
-                val otherTitle = track.title ?: "Unknown track"
-                val otherArtist = track.artist ?: "Unknown artist"
-                "$otherTitle|$otherArtist"
-            }
+        val extras = currentItem.mediaMetadata.extras?.let(::Bundle) ?: Bundle()
+        if (otherTracks.isNotEmpty()) {
+            extras.putStringArrayList(
+                EXTRA_OTHER_TITLES,
+                ArrayList(otherTracks.map { it.title ?: "Unknown track" })
+            )
+            extras.putStringArrayList(
+                EXTRA_OTHER_ARTISTS,
+                ArrayList(otherTracks.map { it.artist ?: "Unknown artist" })
+            )
         } else {
-            ""
+            extras.remove(EXTRA_OTHER_TITLES)
+            extras.remove(EXTRA_OTHER_ARTISTS)
         }
 
         val updatedItem = currentItem.buildUpon()
@@ -231,7 +238,7 @@ class PlaybackService : MediaSessionService() {
                 currentItem.mediaMetadata.buildUpon()
                     .setTitle(title)
                     .setArtist(artist)
-                    .setDescription(description)
+                    .setExtras(extras)
                     .build()
             )
             .build()

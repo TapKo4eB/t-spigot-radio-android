@@ -152,13 +152,12 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         val metadata = player.mediaMetadata
         val title = metadata.title?.toString() ?: "t spigot radio"
         val artist = metadata.artist?.toString() ?: "only real music"
-        val description = metadata.description?.toString().orEmpty()
-        val otherTracks = if (description.startsWith("MULTI:")) {
-            description.substring(6).split(";;").mapNotNull { entry ->
-                val parts = entry.split("|")
-                if (parts.size == 2) parts[0] to parts[1] else null
-            }
-        } else emptyList()
+        val extras = metadata.extras
+        val otherTitles = extras?.getStringArrayList(PlaybackService.EXTRA_OTHER_TITLES).orEmpty()
+        val otherArtists = extras?.getStringArrayList(PlaybackService.EXTRA_OTHER_ARTISTS).orEmpty()
+        val otherTracks = otherTitles.indices.map { index ->
+            otherTitles[index] to otherArtists.getOrElse(index) { "" }
+        }
 
         val error = player.playerError
         val wantsPlaying = error == null && player.playWhenReady
