@@ -38,7 +38,7 @@ object ChatRepository {
     val isTtsEnabled: StateFlow<Boolean> = _isTtsEnabled.asStateFlow()
 
     private var socket: WebSocket? = null
-    private var sentName: String? = null
+    private var sentNameOnSocket: String? = null
     private var reconnectJob: Job? = null
     private var generation = 0
     private var isStarted = false
@@ -106,7 +106,7 @@ object ChatRepository {
         val currentGeneration = ++generation
         socket?.close(1000, "reconnect")
         socket = null
-        sentName = null
+        sentNameOnSocket = null
         _connected.value = false
 
         fun publish(action: () -> Unit) {
@@ -160,7 +160,7 @@ object ChatRepository {
         if (!isStarted) return
         ++generation
         socket = null
-        sentName = null
+        sentNameOnSocket = null
         _connected.value = false
         reconnectJob?.cancel()
         reconnectJob = scope.launch {
@@ -186,8 +186,12 @@ object ChatRepository {
                     store.post(listOf(localSystemMessage("Usage: /name <username>")))
                 } else {
                     AppSettings.setChatName(context, args)
-                    val payload = buildOutgoingPayload(text)
-                    if (payload != null && socket?.send(payload.json) == true) sentName = args
+                    val ws = socket
+                    val payload = buildNamePayload(args)
+                    if (ws != null && ws.send(payload.json)) {
+                        sentNameOnSocket = args
+                        AppSettings.setExplicitNameChangePending(context, false)
+                    }
                 }
                 return true
             }
@@ -211,9 +215,21 @@ object ChatRepository {
         if (!_connected.value) return false
         val ws = socket ?: return false
         val name = AppSettings.getChatName(context)
-        if (name.isNotBlank() && name != sentName) {
-            val payload = buildOutgoingPayload("/name $name")
-            if (payload != null && ws.send(payload.json)) sentName = name
+        if (name.isNotBlank()) {
+            val explicitPending = AppSettings.getExplicitNameChangePending(context)
+            if (explicitPending || sentNameOnSocket != name) {
+                val payload = if (explicitPending) {
+                    buildNamePayload(name)
+                } else {
+                    buildRefreshNamePayload(name)
+                }
+                if (ws.send(payload.json)) {
+                    sentNameOnSocket = name
+                    if (explicitPending) {
+                        AppSettings.setExplicitNameChangePending(context, false)
+                    }
+                }
+            }
         }
         Log.d(TAG, "Sending in chat: $json")
         return ws.send(json)

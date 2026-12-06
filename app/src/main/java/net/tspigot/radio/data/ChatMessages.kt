@@ -321,3 +321,23 @@ internal fun buildOutgoingPayload(input: String): OutgoingPayload? {
             .toString()
     )
 }
+
+internal fun buildRefreshNamePayload(username: String): OutgoingPayload {
+    return OutgoingPayload(
+        JSONObject()
+            .put("type", "command")
+            .put("command", "refreshname")
+            .put("args", JSONArray().put(username))
+            .toString()
+    )
+}
+
+internal fun buildNamePayload(username: String): OutgoingPayload {
+    return OutgoingPayload(
+        JSONObject()
+            .put("type", "command")
+            .put("command", "name")
+            .put("args", JSONArray().put(username))
+            .toString()
+    )
+}

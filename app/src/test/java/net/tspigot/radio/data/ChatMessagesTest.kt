@@ -70,4 +70,17 @@ class ChatMessagesTest {
         assertEquals("hello", plain.getString("text"))
         assertNull(buildOutgoingPayload("  "))
     }
+
+    @Test
+    fun refreshNameAndNamePayloadsMatchProtocolSpec() {
+        val refresh = JSONObject(buildRefreshNamePayload("UserA").json)
+        assertEquals("command", refresh.getString("type"))
+        assertEquals("refreshname", refresh.getString("command"))
+        assertEquals("UserA", refresh.getJSONArray("args").getString(0))
+
+        val nameCmd = JSONObject(buildNamePayload("UserB").json)
+        assertEquals("command", nameCmd.getString("type"))
+        assertEquals("name", nameCmd.getString("command"))
+        assertEquals("UserB", nameCmd.getJSONArray("args").getString(0))
+    }
 }
