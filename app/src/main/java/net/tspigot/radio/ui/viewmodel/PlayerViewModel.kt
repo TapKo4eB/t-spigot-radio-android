@@ -12,6 +12,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -23,7 +24,10 @@ import net.tspigot.radio.data.BookmarkStore
 import net.tspigot.radio.data.NowPlaying
 import net.tspigot.radio.data.RadioApi
 import net.tspigot.radio.service.PlaybackService
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
 
 data class PlayerUiState(
     val connected: Boolean = false,
@@ -44,6 +48,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private var controller: MediaController? = null
     private var cleared = false
     private var changingPlayback = false
+    private var pollingJob: Job? = null
+    private var lastSloganMark: TimeMark? = null
+    private var lastImageMark: TimeMark? = null
     private val listener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) {
             if (!cleared && !changingPlayback) updatePlayerState(player)
@@ -67,22 +74,42 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 }
             }
         }, ContextCompat.getMainExecutor(application))
+    }
 
-        viewModelScope.launch {
-            while (isActive) {
-                val slogan = RadioApi.slogan()
-                _uiState.update { it.copy(slogan = slogan) }
-                delay(90.seconds)
-            }
-        }
-        viewModelScope.launch {
-            while (isActive) {
-                RadioApi.backgroundImage()?.let { bitmap ->
-                    _uiState.update { it.copy(backgroundImage = bitmap) }
+    fun startRefreshing() {
+        if (pollingJob?.isActive == true) return
+        pollingJob = viewModelScope.launch {
+            launch {
+                lastSloganMark?.let { mark ->
+                    val remaining = 90.seconds - mark.elapsedNow()
+                    if (remaining > Duration.ZERO) delay(remaining)
                 }
-                delay(120.seconds)
+                while (isActive) {
+                    val slogan = RadioApi.slogan()
+                    lastSloganMark = TimeSource.Monotonic.markNow()
+                    _uiState.update { it.copy(slogan = slogan) }
+                    delay(90.seconds)
+                }
+            }
+            launch {
+                lastImageMark?.let { mark ->
+                    val remaining = 120.seconds - mark.elapsedNow()
+                    if (remaining > Duration.ZERO) delay(remaining)
+                }
+                while (isActive) {
+                    RadioApi.backgroundImage()?.let { bitmap ->
+                        _uiState.update { it.copy(backgroundImage = bitmap) }
+                    }
+                    lastImageMark = TimeSource.Monotonic.markNow()
+                    delay(120.seconds)
+                }
             }
         }
+    }
+
+    fun stopRefreshing() {
+        pollingJob?.cancel()
+        pollingJob = null
     }
 
     fun togglePlayback() {
@@ -132,15 +159,23 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 if (parts.size == 2) parts[0] to parts[1] else null
             }
         } else emptyList()
-        val wantsPlaying = player.playWhenReady
-        val status = if (wantsPlaying && !player.isPlaying) {
-            val cm = getApplication<Application>()
-                .getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-            val network = cm.activeNetwork
-            val connected = network != null && cm.getNetworkCapabilities(network)
-                ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
-            if (connected) "Buffering..." else "No network available"
-        } else null
+
+        val error = player.playerError
+        val wantsPlaying = error == null && player.playWhenReady
+        val status = when {
+            error != null -> if (hasInternetConnection()) {
+                "Playback error (${error.errorCodeName})"
+            } else {
+                "No network available"
+            }
+            wantsPlaying && !player.isPlaying -> if (hasInternetConnection()) {
+                "Buffering..."
+            } else {
+                "No network available"
+            }
+            else -> null
+        }
+
         _uiState.update {
             it.copy(
                 connected = true,
@@ -154,8 +189,17 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    private fun hasInternetConnection(): Boolean {
+        val cm = getApplication<Application>()
+            .getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        val network = cm.activeNetwork
+        return network != null && cm.getNetworkCapabilities(network)
+            ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+    }
+
     override fun onCleared() {
         cleared = true
+        stopRefreshing()
         controller?.removeListener(listener)
         controller = null
         MediaController.releaseFuture(controllerFuture)
