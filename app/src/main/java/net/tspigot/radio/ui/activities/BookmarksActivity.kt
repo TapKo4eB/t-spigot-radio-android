@@ -42,7 +42,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import java.text.SimpleDateFormat
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 import net.tspigot.radio.R
 import net.tspigot.radio.data.NowPlaying
@@ -93,7 +93,7 @@ fun BookmarksScreen(
     var menuExpandedFor by remember { mutableStateOf<String?>(null) }
     var bulkMenuExpanded by remember { mutableStateOf(false) }
 
-    val timeFormat = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
+    val timeFormat = remember { DateTimeFormatter.ofPattern("HH:mm", Locale.getDefault()) }
     val selectionMode = selectedKeys.isNotEmpty()
 
     BackHandler(enabled = selectionMode) {
