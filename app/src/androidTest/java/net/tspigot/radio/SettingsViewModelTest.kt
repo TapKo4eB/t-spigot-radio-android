@@ -20,6 +20,7 @@ class SettingsViewModelTest {
         app = ApplicationProvider.getApplicationContext()
         AppSettings.setChatName(app, "")
         AppSettings.setBookmarkOnLike(app, true)
+        AppSettings.setLargeBuffer(app, false)
     }
 
     @Test
@@ -28,6 +29,7 @@ class SettingsViewModelTest {
 
         assertEquals("", viewModel.uiState.value.chatName)
         assertTrue(viewModel.uiState.value.bookmarkOnLike)
+        assertFalse(viewModel.uiState.value.largeBuffer)
 
         viewModel.setChatName("  TestUser  ")
         assertEquals("TestUser", viewModel.uiState.value.chatName)
@@ -36,5 +38,9 @@ class SettingsViewModelTest {
         viewModel.setBookmarkOnLike(false)
         assertFalse(viewModel.uiState.value.bookmarkOnLike)
         assertFalse(AppSettings.getBookmarkOnLike(app))
+
+        viewModel.setLargeBuffer(true)
+        assertTrue(viewModel.uiState.value.largeBuffer)
+        assertTrue(AppSettings.getLargeBuffer(app))
     }
 }

@@ -35,6 +35,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import net.tspigot.radio.AppConfig
 import net.tspigot.radio.data.ChatRepository
+import net.tspigot.radio.data.NowPlaying
 import net.tspigot.radio.data.NowPlayingResponse
 import net.tspigot.radio.data.RadioApi
 import net.tspigot.radio.ui.activities.MainActivity
@@ -60,8 +61,8 @@ class PlaybackService : MediaSessionService() {
         const val EXTRA_MAIN_ID = "net.tspigot.radio.extra.MAIN_ID"
         const val EXTRA_MAIN_LAST_PLAY_EPOCH = "net.tspigot.radio.extra.MAIN_LAST_PLAY_EPOCH"
         private const val ACTION_TOGGLE_TTS = "net.tspigot.radio.action.TOGGLE_TTS"
-        private val MAIN_TYPES = setOf("FULL_TRACK", "AMBIENCE", "BED", "COMMERCIAL", "BUMP")
-        private val OTHER_TYPES = setOf("VOICE", "ENV", "RHYTHM")
+        internal val MAIN_TYPES = setOf("FULL_TRACK", "AMBIENCE", "BED", "COMMERCIAL", "BUMP")
+        internal val OTHER_TYPES = setOf("VOICE", "ENV", "RHYTHM")
     }
 
     @OptIn(UnstableApi::class)
@@ -209,32 +210,20 @@ class PlaybackService : MediaSessionService() {
     private fun updateMetadata(response: NowPlayingResponse) {
         val player = player ?: return
         val currentItem = player.currentMediaItem ?: return
-
-        // Only the first MAIN track is ever shown, per spec.
-        val mainTrack = response.tracks.firstOrNull { it.type in MAIN_TYPES } ?: return
-
-        // Every OTHER track is shown, in order, after the main track.
-        val otherTracks = response.tracks.filter { it.type in OTHER_TYPES }
-
-        val unknownTrack = getString(R.string.unknown_track)
-        val unknownArtist = getString(R.string.unknown_artist)
-        val title = mainTrack.title ?: unknownTrack
-        val artist = mainTrack.artist ?: unknownArtist
+        val selected = selectTrackMetadata(
+            tracks = response.tracks,
+            unknownTrack = getString(R.string.unknown_track),
+            unknownArtist = getString(R.string.unknown_artist)
+        ) ?: return
 
         val extras = currentItem.mediaMetadata.extras?.let(::Bundle) ?: Bundle()
-        mainTrack.id?.let { extras.putInt(EXTRA_MAIN_ID, it) } ?: extras.remove(EXTRA_MAIN_ID)
-        mainTrack.lastPlayEpoch?.let {
+        selected.mainId?.let { extras.putInt(EXTRA_MAIN_ID, it) } ?: extras.remove(EXTRA_MAIN_ID)
+        selected.mainLastPlayEpoch?.let {
             extras.putLong(EXTRA_MAIN_LAST_PLAY_EPOCH, it)
         } ?: extras.remove(EXTRA_MAIN_LAST_PLAY_EPOCH)
-        if (otherTracks.isNotEmpty()) {
-            extras.putStringArrayList(
-                EXTRA_OTHER_TITLES,
-                ArrayList(otherTracks.map { it.title ?: unknownTrack })
-            )
-            extras.putStringArrayList(
-                EXTRA_OTHER_ARTISTS,
-                ArrayList(otherTracks.map { it.artist ?: unknownArtist })
-            )
+        if (selected.otherTitles.isNotEmpty()) {
+            extras.putStringArrayList(EXTRA_OTHER_TITLES, ArrayList(selected.otherTitles))
+            extras.putStringArrayList(EXTRA_OTHER_ARTISTS, ArrayList(selected.otherArtists))
         } else {
             extras.remove(EXTRA_OTHER_TITLES)
             extras.remove(EXTRA_OTHER_ARTISTS)
@@ -243,8 +232,8 @@ class PlaybackService : MediaSessionService() {
         val updatedItem = currentItem.buildUpon()
             .setMediaMetadata(
                 currentItem.mediaMetadata.buildUpon()
-                    .setTitle(title)
-                    .setArtist(artist)
+                    .setTitle(selected.title)
+                    .setArtist(selected.artist)
                     .setExtras(extras)
                     .build()
             )
@@ -348,4 +337,30 @@ class PlaybackService : MediaSessionService() {
 
         super.onDestroy()
     }
+}
+
+internal data class SelectedTrackMetadata(
+    val title: String,
+    val artist: String,
+    val mainId: Int?,
+    val mainLastPlayEpoch: Long?,
+    val otherTitles: List<String>,
+    val otherArtists: List<String>
+)
+
+internal fun selectTrackMetadata(
+    tracks: List<NowPlaying>,
+    unknownTrack: String,
+    unknownArtist: String
+): SelectedTrackMetadata? {
+    val mainTrack = tracks.firstOrNull { it.type in PlaybackService.MAIN_TYPES } ?: return null
+    val otherTracks = tracks.filter { it.type in PlaybackService.OTHER_TYPES }
+    return SelectedTrackMetadata(
+        title = mainTrack.title ?: unknownTrack,
+        artist = mainTrack.artist ?: unknownArtist,
+        mainId = mainTrack.id,
+        mainLastPlayEpoch = mainTrack.lastPlayEpoch,
+        otherTitles = otherTracks.map { it.title ?: unknownTrack },
+        otherArtists = otherTracks.map { it.artist ?: unknownArtist }
+    )
 }
