@@ -8,8 +8,9 @@ on:
     paths:
       - 'app/**'
       - 'gradle/**'
-      - 'build.gradle'
-      - 'settings.gradle'
+      - 'build.gradle.kts'
+      - 'settings.gradle.kts'
+      - 'gradle.properties'
       - '.github/workflows/build.yml'
   workflow_dispatch:
 
@@ -21,20 +22,18 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: setup oracle hellhole
+      - name: Setup JDK 21
         uses: actions/setup-java@v6
         with:
-          distribution: 'oracle'
-          java-version: 'latest'
+          distribution: 'temurin'
+          java-version: '21'
           cache: 'gradle'
 
-      - name: chmooooooood
+      - name: Make gradlew executable
         run: chmod +x ./gradlew
 
-      - name: build app
-        run: |
-          ./gradlew assembleDebug
-          ./gradlew assembleRelease
+      - name: Test, lint, and build app
+        run: ./gradlew testDebugUnitTest lintDebug assembleDebug assembleRelease
           
       # ?????????????
       # PROFIT!
