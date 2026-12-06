@@ -9,14 +9,31 @@ object AppSettings {
     private const val KEY_BOOKMARK_ON_LIKE = "bookmark_on_like"
     private const val KEY_TTS_ENABLED = "tts_enabled"
     private const val KEY_LARGE_BUFFER = "large_buffer"
+    private const val KEY_EXPLICIT_NAME_CHANGE_PENDING = "explicit_name_change_pending"
 
     fun getChatName(context: Context): String =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getString(KEY_CHAT_NAME, "") ?: ""
 
     fun setChatName(context: Context, name: String) {
+        val trimmed = name.trim()
+        val oldName = getChatName(context)
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit {
+            putString(KEY_CHAT_NAME, trimmed)
+            if (oldName != trimmed && trimmed.isNotEmpty()) {
+                putBoolean(KEY_EXPLICIT_NAME_CHANGE_PENDING, true)
+            }
+        }
+    }
+
+    fun getExplicitNameChangePending(context: Context): Boolean {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        return prefs.getBoolean(KEY_EXPLICIT_NAME_CHANGE_PENDING, false)
+    }
+
+    fun setExplicitNameChangePending(context: Context, pending: Boolean) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .edit { putString(KEY_CHAT_NAME, name.trim()) }
+            .edit { putBoolean(KEY_EXPLICIT_NAME_CHANGE_PENDING, pending) }
     }
 
     fun getBookmarkOnLike(context: Context): Boolean {
