@@ -1,6 +1,7 @@
 package net.tspigot.radio.data
 
 import android.util.Log
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.withContext
@@ -116,7 +117,9 @@ internal class BatchResult(
  *
  * Owned by ChatViewModel so the consumer and messages survive activity recreation.
  */
-class ChatMessageStore {
+class ChatMessageStore(
+    private val mergeDispatcher: CoroutineDispatcher = Dispatchers.Default
+) {
     var messages: List<ChatMessage> = emptyList()
         private set
 
@@ -159,7 +162,7 @@ class ChatMessageStore {
         }
 
         val current = messages
-        val merged = withContext(Dispatchers.Default) {
+        val merged = withContext(mergeDispatcher) {
             val working = ArrayList<ChatMessage>(current.size + added)
             working.addAll(current)
             for (b in batch) {

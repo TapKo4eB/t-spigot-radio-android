@@ -44,6 +44,57 @@ data class PlayerUiState(
     val isFavorited: Boolean = false
 )
 
+internal data class PlayerStatusStrings(
+    val buffering: String,
+    val noNetwork: String,
+    val playbackError: (String) -> String
+)
+
+internal fun resolvePlayerStatusMessage(
+    errorCodeName: String?,
+    playWhenReady: Boolean,
+    isPlaying: Boolean,
+    hasNetwork: Boolean,
+    strings: PlayerStatusStrings
+): String? {
+    val wantsPlaying = errorCodeName == null && playWhenReady
+    return when {
+        errorCodeName != null -> if (hasNetwork) {
+            strings.playbackError(errorCodeName)
+        } else {
+            strings.noNetwork
+        }
+        wantsPlaying && !isPlaying -> if (hasNetwork) {
+            strings.buffering
+        } else {
+            strings.noNetwork
+        }
+        else -> null
+    }
+}
+
+internal fun computePlayerUiState(
+    current: PlayerUiState,
+    mainId: Int?,
+    mainLastPlayEpoch: Long?,
+    title: String,
+    artist: String,
+    otherTracks: List<Pair<String, String>>,
+    playWhenReady: Boolean,
+    hasError: Boolean,
+    statusMessage: String?
+): PlayerUiState = current.copy(
+    connected = true,
+    userWantsPlaying = !hasError && playWhenReady,
+    mainId = mainId,
+    mainLastPlayEpoch = mainLastPlayEpoch,
+    mainTitle = title,
+    mainArtist = artist,
+    otherTracks = otherTracks,
+    statusMessage = statusMessage,
+    isFavorited = current.isFavorited && title == current.mainTitle && artist == current.mainArtist
+)
+
 class PlayerViewModel(application: Application) : AndroidViewModel(application) {
     private val _uiState = MutableStateFlow(
         PlayerUiState(
@@ -178,32 +229,30 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
 
         val error = player.playerError
-        val wantsPlaying = error == null && player.playWhenReady
-        val status = when {
-            error != null -> if (hasInternetConnection()) {
-                app.getString(R.string.status_playback_error, error.errorCodeName)
-            } else {
-                app.getString(R.string.status_no_network)
-            }
-            wantsPlaying && !player.isPlaying -> if (hasInternetConnection()) {
-                app.getString(R.string.status_buffering)
-            } else {
-                app.getString(R.string.status_no_network)
-            }
-            else -> null
-        }
+        val hasNetwork = hasInternetConnection()
+        val status = resolvePlayerStatusMessage(
+            errorCodeName = error?.errorCodeName,
+            playWhenReady = player.playWhenReady,
+            isPlaying = player.isPlaying,
+            hasNetwork = hasNetwork,
+            strings = PlayerStatusStrings(
+                buffering = app.getString(R.string.status_buffering),
+                noNetwork = app.getString(R.string.status_no_network),
+                playbackError = { code -> app.getString(R.string.status_playback_error, code) }
+            )
+        )
 
         _uiState.update {
-            it.copy(
-                connected = true,
-                userWantsPlaying = wantsPlaying,
+            computePlayerUiState(
+                current = it,
                 mainId = mainId,
                 mainLastPlayEpoch = mainLastPlayEpoch,
-                mainTitle = title,
-                mainArtist = artist,
+                title = title,
+                artist = artist,
                 otherTracks = otherTracks,
-                statusMessage = status,
-                isFavorited = it.isFavorited && title == it.mainTitle && artist == it.mainArtist
+                playWhenReady = player.playWhenReady,
+                hasError = error != null,
+                statusMessage = status
             )
         }
     }

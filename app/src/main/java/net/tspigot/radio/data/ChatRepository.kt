@@ -2,6 +2,7 @@ package net.tspigot.radio.data
 
 import android.content.Context
 import android.util.Log
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -21,12 +22,50 @@ import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import org.json.JSONObject
-import kotlin.time.Duration.Companion.seconds
 
-object ChatRepository {
-    private const val TAG = "ChatRepository"
+private const val RECONNECT_DELAY_MS = 10_000L
 
-    val store = ChatMessageStore()
+internal interface ChatSocket {
+    fun send(text: String): Boolean
+    fun close(code: Int, reason: String?): Boolean
+}
+
+internal interface ChatSocketListener {
+    fun onOpen()
+    fun onMessage(text: String)
+    fun onClosing(code: Int, reason: String)
+    fun onClosed(code: Int, reason: String)
+    fun onFailure(cause: Throwable?, message: String?)
+}
+
+internal interface ChatTtsSpeaker {
+    fun speakMessage(message: ChatMessage)
+    fun stop()
+    fun shutdown()
+}
+
+internal interface ChatEnvironment {
+    fun getChatName(): String
+    fun setChatName(name: String)
+    fun getExplicitNameChangePending(): Boolean
+    fun setExplicitNameChangePending(pending: Boolean)
+    fun getTtsEnabled(): Boolean
+    fun setTtsEnabled(enabled: Boolean)
+    fun unknownCommandMessage(command: String): String
+    fun usageNameMessage(): String
+    fun usageSayMessage(): String
+    fun createTtsSpeaker(): ChatTtsSpeaker?
+    fun logDebug(message: () -> String)
+    fun logWarn(message: String)
+}
+
+internal class ChatController(
+    private val scope: CoroutineScope,
+    private val connectSocket: (ChatSocketListener) -> ChatSocket,
+    private val delayMillis: suspend (Long) -> Unit = { delay(it) },
+    mergeDispatcher: CoroutineDispatcher = Dispatchers.Default
+) {
+    val store = ChatMessageStore(mergeDispatcher)
 
     private val _connected = MutableStateFlow(false)
     val connected: StateFlow<Boolean> = _connected.asStateFlow()
@@ -40,7 +79,7 @@ object ChatRepository {
     private val _isTtsEnabled = MutableStateFlow(false)
     val isTtsEnabled: StateFlow<Boolean> = _isTtsEnabled.asStateFlow()
 
-    private var socket: WebSocket? = null
+    private var socket: ChatSocket? = null
     private var sentNameOnSocket: String? = null
     private var reconnectJob: Job? = null
     private var consumerJob: Job? = null
@@ -48,16 +87,16 @@ object ChatRepository {
     private var isStarted = false
     private val activeClients = mutableSetOf<Any>()
     var isPlaybackActive: Boolean = false
+    private var ttsSpeaker: ChatTtsSpeaker? = null
+    private var currentEnv: ChatEnvironment? = null
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private var ttsHelper: ChatTtsHelper? = null
-
-    fun acquire(context: Context, client: Any) {
+    fun acquire(env: ChatEnvironment, client: Any) {
+        currentEnv = env
         activeClients.add(client)
-        val ttsEnabled = AppSettings.getTtsEnabled(context)
+        val ttsEnabled = env.getTtsEnabled()
         _isTtsEnabled.value = ttsEnabled
-        if (ttsEnabled && ttsHelper == null) {
-            ttsHelper = ChatTtsHelper(context.applicationContext)
+        if (ttsEnabled && ttsSpeaker == null) {
+            ttsSpeaker = env.createTtsSpeaker()
         }
         if (isStarted) return
         isStarted = true
@@ -72,7 +111,7 @@ object ChatRepository {
                 }
 
                 if (isPlaybackActive && _isTtsEnabled.value && batch.newLiveMessages.isNotEmpty()) {
-                    batch.newLiveMessages.forEach { ttsHelper?.speakMessage(it) }
+                    batch.newLiveMessages.forEach { ttsSpeaker?.speakMessage(it) }
                 }
             }
         }
@@ -98,29 +137,30 @@ object ChatRepository {
         socket = null
         sentNameOnSocket = null
         _connected.value = false
-        ttsHelper?.shutdown()
-        ttsHelper = null
+        ttsSpeaker?.shutdown()
+        ttsSpeaker = null
     }
 
-    fun setTtsEnabled(context: Context, enabled: Boolean) {
-        AppSettings.setTtsEnabled(context, enabled)
+    fun setTtsEnabled(env: ChatEnvironment, enabled: Boolean) {
+        currentEnv = env
+        env.setTtsEnabled(enabled)
         _isTtsEnabled.value = enabled
         if (enabled) {
-            if (isStarted && ttsHelper == null) {
-                ttsHelper = ChatTtsHelper(context.applicationContext)
+            if (isStarted && ttsSpeaker == null) {
+                ttsSpeaker = env.createTtsSpeaker()
             }
         } else {
-            ttsHelper?.shutdown()
-            ttsHelper = null
+            ttsSpeaker?.shutdown()
+            ttsSpeaker = null
         }
     }
 
-    fun toggleTts(context: Context) {
-        setTtsEnabled(context, !_isTtsEnabled.value)
+    fun toggleTts(env: ChatEnvironment) {
+        setTtsEnabled(env, !_isTtsEnabled.value)
     }
 
     fun stopTtsSpeech() {
-        ttsHelper?.stop()
+        ttsSpeaker?.stop()
     }
 
     fun onChatNameCleared() {
@@ -131,6 +171,7 @@ object ChatRepository {
 
     fun reconnect() {
         if (!isStarted) return
+        val env = currentEnv ?: return
         reconnectJob?.cancel()
         reconnectJob = null
         val currentGeneration = ++generation
@@ -145,45 +186,47 @@ object ChatRepository {
             }
         }
 
-        val listener = object : WebSocketListener() {
-            override fun onOpen(webSocket: WebSocket, response: Response) = publish {
-                logDebug { "WebSocket opened" }
+        val listener = object : ChatSocketListener {
+            override fun onOpen() = publish {
+                env.logDebug { "WebSocket opened" }
                 store.reset()
                 _connected.value = true
             }
 
-            override fun onMessage(webSocket: WebSocket, text: String) {
-                logDebug { "Message received: $text" }
+            override fun onMessage(text: String) {
+                env.logDebug { "Message received: $text" }
                 try {
                     val json = JSONObject(text)
                     val isHistory = json.has("history")
                     val messages = if (isHistory) {
                         json.optJSONArray("history")?.let { parseHistoryMessages(it) }.orEmpty()
-                    } else listOfNotNull(parseChatMessage(json))
+                    } else {
+                        listOfNotNull(parseChatMessage(json))
+                    }
                     publish { store.post(messages, isHistory = isHistory) }
                 } catch (_: Exception) {
-                    Log.w(TAG, "Failed to parse incoming chat message")
+                    env.logWarn("Failed to parse incoming chat message")
                 }
             }
 
-            override fun onClosing(webSocket: WebSocket, code: Int, reason: String) = publish {
-                logDebug { "WebSocket closing - Code: $code, Reason: $reason" }
+            override fun onClosing(code: Int, reason: String) = publish {
+                env.logDebug { "WebSocket closing - Code: $code, Reason: $reason" }
                 _connected.value = false
-                webSocket.close(code, reason)
+                socket?.close(code, reason)
             }
 
-            override fun onClosed(webSocket: WebSocket, code: Int, reason: String) = publish {
-                logDebug { "WebSocket closed - Code: $code, Reason: $reason" }
+            override fun onClosed(code: Int, reason: String) = publish {
+                env.logDebug { "WebSocket closed - Code: $code, Reason: $reason" }
                 connectionLost()
             }
 
-            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) = publish {
-                logDebug { "WebSocket failure: Cause: ${t.cause} Message: ${t.message}" }
+            override fun onFailure(cause: Throwable?, message: String?) = publish {
+                env.logDebug { "WebSocket failure: Cause: $cause Message: $message" }
                 connectionLost()
             }
         }
 
-        socket = ChatSocketClient.connect(listener)
+        socket = connectSocket(listener)
     }
 
     private fun connectionLost() {
@@ -194,13 +237,14 @@ object ChatRepository {
         _connected.value = false
         reconnectJob?.cancel()
         reconnectJob = scope.launch {
-            delay(10.seconds)
+            delayMillis(RECONNECT_DELAY_MS)
             reconnectJob = null
             reconnect()
         }
     }
 
-    fun sendInput(context: Context, input: String): Boolean {
+    fun sendInput(env: ChatEnvironment, input: String): Boolean {
+        currentEnv = env
         val text = input.trim()
         if (!_connected.value || text.isEmpty()) return false
         if (text.startsWith("/")) {
@@ -208,45 +252,45 @@ object ChatRepository {
             val command = parsed?.command.orEmpty()
             val args = parsed?.argsText.orEmpty()
             if (parsed == null || command !in VALID_COMMANDS) {
-                store.post(listOf(localSystemMessage(context.getString(R.string.chat_unknown_command, command))))
+                store.post(listOf(localSystemMessage(env.unknownCommandMessage(command))))
                 return true
             }
             if (command == "name") {
                 if (args.isEmpty()) {
-                    store.post(listOf(localSystemMessage(context.getString(R.string.chat_usage_name))))
+                    store.post(listOf(localSystemMessage(env.usageNameMessage())))
                 } else {
-                    AppSettings.setChatName(context, args)
+                    env.setChatName(args)
                     val ws = socket
                     val payload = buildNamePayload(args)
                     if (ws != null && ws.send(payload.json)) {
                         sentNameOnSocket = args
-                        AppSettings.setExplicitNameChangePending(context, false)
+                        env.setExplicitNameChangePending(false)
                     }
                 }
                 return true
             }
             if (command == "say") {
                 if (args.isEmpty()) {
-                    store.post(listOf(localSystemMessage(context.getString(R.string.chat_usage_say))))
+                    store.post(listOf(localSystemMessage(env.usageSayMessage())))
                     return true
                 }
-                return sendUserPayload(context, JSONObject().put("type", "message").put("text", args).toString())
+                return sendUserPayload(env, JSONObject().put("type", "message").put("text", args).toString())
             }
         }
         val payload = buildOutgoingPayload(text)
-        return payload != null && sendUserPayload(context, payload.json)
+        return payload != null && sendUserPayload(env, payload.json)
     }
 
-    fun sendLike(context: Context): Boolean = buildOutgoingPayload("/like")?.let {
-        sendUserPayload(context, it.json)
+    fun sendLike(env: ChatEnvironment): Boolean = buildOutgoingPayload("/like")?.let {
+        sendUserPayload(env, it.json)
     } ?: false
 
-    private fun sendUserPayload(context: Context, json: String): Boolean {
+    private fun sendUserPayload(env: ChatEnvironment, json: String): Boolean {
         if (!_connected.value) return false
         val ws = socket ?: return false
-        val name = AppSettings.getChatName(context)
+        val name = env.getChatName()
         if (name.isNotBlank()) {
-            val explicitPending = AppSettings.getExplicitNameChangePending(context)
+            val explicitPending = env.getExplicitNameChangePending()
             if (explicitPending || sentNameOnSocket != name) {
                 val payload = if (explicitPending) {
                     buildNamePayload(name)
@@ -256,18 +300,118 @@ object ChatRepository {
                 if (ws.send(payload.json)) {
                     sentNameOnSocket = name
                     if (explicitPending) {
-                        AppSettings.setExplicitNameChangePending(context, false)
+                        env.setExplicitNameChangePending(false)
                     }
                 }
             }
         }
-        logDebug { "Sending in chat: $json" }
+        env.logDebug { "Sending in chat: $json" }
         return ws.send(json)
     }
+}
 
-    private inline fun logDebug(message: () -> String) {
+private class AndroidChatEnvironment(context: Context) : ChatEnvironment {
+    private val appContext = context.applicationContext
+
+    override fun getChatName(): String = AppSettings.getChatName(appContext)
+    override fun setChatName(name: String) = AppSettings.setChatName(appContext, name)
+    override fun getExplicitNameChangePending(): Boolean =
+        AppSettings.getExplicitNameChangePending(appContext)
+    override fun setExplicitNameChangePending(pending: Boolean) =
+        AppSettings.setExplicitNameChangePending(appContext, pending)
+    override fun getTtsEnabled(): Boolean = AppSettings.getTtsEnabled(appContext)
+    override fun setTtsEnabled(enabled: Boolean) = AppSettings.setTtsEnabled(appContext, enabled)
+    override fun unknownCommandMessage(command: String): String =
+        appContext.getString(R.string.chat_unknown_command, command)
+    override fun usageNameMessage(): String = appContext.getString(R.string.chat_usage_name)
+    override fun usageSayMessage(): String = appContext.getString(R.string.chat_usage_say)
+    override fun createTtsSpeaker(): ChatTtsSpeaker {
+        val helper = ChatTtsHelper(appContext)
+        return object : ChatTtsSpeaker {
+            override fun speakMessage(message: ChatMessage) = helper.speakMessage(message)
+            override fun stop() = helper.stop()
+            override fun shutdown() = helper.shutdown()
+        }
+    }
+    override fun logDebug(message: () -> String) {
         if (BuildConfig.DEBUG) {
             Log.d(TAG, message())
         }
     }
+    override fun logWarn(message: String) {
+        Log.w(TAG, message)
+    }
+
+    private companion object {
+        private const val TAG = "ChatRepository"
+    }
+}
+
+object ChatRepository {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    private val controller = ChatController(
+        scope = scope,
+        connectSocket = { listener ->
+            val okHttpListener = object : WebSocketListener() {
+                override fun onOpen(webSocket: WebSocket, response: Response) = listener.onOpen()
+                override fun onMessage(webSocket: WebSocket, text: String) = listener.onMessage(text)
+                override fun onClosing(webSocket: WebSocket, code: Int, reason: String) =
+                    listener.onClosing(code, reason)
+                override fun onClosed(webSocket: WebSocket, code: Int, reason: String) =
+                    listener.onClosed(code, reason)
+                override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) =
+                    listener.onFailure(t.cause, t.message)
+            }
+            val ws = ChatSocketClient.connect(okHttpListener)
+            object : ChatSocket {
+                override fun send(text: String): Boolean = ws.send(text)
+                override fun close(code: Int, reason: String?): Boolean = ws.close(code, reason)
+            }
+        }
+    )
+
+    val store: ChatMessageStore
+        get() = controller.store
+
+    val connected: StateFlow<Boolean>
+        get() = controller.connected
+
+    val receivedCount: StateFlow<Long>
+        get() = controller.receivedCount
+
+    val resetCount: StateFlow<Long>
+        get() = controller.resetCount
+
+    val isTtsEnabled: StateFlow<Boolean>
+        get() = controller.isTtsEnabled
+
+    var isPlaybackActive: Boolean
+        get() = controller.isPlaybackActive
+        set(value) {
+            controller.isPlaybackActive = value
+        }
+
+    fun acquire(context: Context, client: Any) =
+        controller.acquire(AndroidChatEnvironment(context), client)
+
+    fun release(client: Any) = controller.release(client)
+
+    fun setTtsEnabled(context: Context, enabled: Boolean) =
+        controller.setTtsEnabled(AndroidChatEnvironment(context), enabled)
+
+    fun toggleTts(context: Context) =
+        controller.toggleTts(AndroidChatEnvironment(context))
+
+    fun stopTtsSpeech() = controller.stopTtsSpeech()
+
+    fun onChatNameCleared() = controller.onChatNameCleared()
+
+    fun reconnect() = controller.reconnect()
+
+    fun sendInput(context: Context, input: String): Boolean =
+        controller.sendInput(AndroidChatEnvironment(context), input)
+
+    fun sendLike(context: Context): Boolean =
+        controller.sendLike(AndroidChatEnvironment(context))
 }

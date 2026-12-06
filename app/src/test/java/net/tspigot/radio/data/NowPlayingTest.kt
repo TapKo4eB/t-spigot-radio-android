@@ -59,5 +59,32 @@ class NowPlayingTest {
 
         val withNaNDuration = parsed.copy(duration = Double.NaN)
         assertFalse(withNaNDuration.toJson().has("duration"))
+
+        val withInfiniteDuration = parsed.copy(duration = Double.POSITIVE_INFINITY)
+        assertFalse(withInfiniteDuration.toJson().has("duration"))
+    }
+
+    @Test
+    fun fromJson_withEmptyObjectAndBlankStrings_returnsNulls() {
+        val empty = NowPlaying.fromJson(JSONObject())
+        assertNull(empty.id)
+        assertNull(empty.title)
+        assertNull(empty.artist)
+
+        val blanks = NowPlaying.fromJson(
+            JSONObject()
+                .put("title", "")
+                .put("artist", "")
+                .put("album", "")
+        )
+        assertNull(blanks.title)
+        assertNull(blanks.artist)
+        assertNull(blanks.album)
+    }
+
+    @Test
+    fun bookmarkKey_combinesTitleArtistAndEpoch() {
+        val track = NowPlaying(title = "Song", artist = "Artist", lastPlayEpoch = 12345L)
+        assertEquals("Song-Artist-12345", track.bookmarkKey())
     }
 }
