@@ -32,6 +32,8 @@ import kotlin.time.TimeSource
 data class PlayerUiState(
     val connected: Boolean = false,
     val userWantsPlaying: Boolean = false,
+    val mainId: Int? = null,
+    val mainLastPlayEpoch: Long? = null,
     val mainTitle: String = "t spigot radio",
     val mainArtist: String = "only real music",
     val otherTracks: List<Pair<String, String>> = emptyList(),
@@ -79,6 +81,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     fun startRefreshing() {
         if (pollingJob?.isActive == true) return
         pollingJob = viewModelScope.launch {
+            launch { BookmarkStore.loadBookmarks(getApplication()) }
             launch {
                 lastSloganMark?.let { mark ->
                     val remaining = 90.seconds - mark.elapsedNow()
@@ -139,9 +142,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         val added = AppSettings.getBookmarkOnLike(app) && BookmarkStore.addBookmark(
             app,
             NowPlaying(
+                id = current.mainId,
                 title = current.mainTitle,
                 artist = current.mainArtist,
-                lastPlayEpoch = System.currentTimeMillis() / 1000
+                lastPlayEpoch = current.mainLastPlayEpoch ?: (System.currentTimeMillis() / 1000)
             )
         )
         _uiState.update { it.copy(isFavorited = true) }
@@ -153,6 +157,11 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         val title = metadata.title?.toString() ?: "t spigot radio"
         val artist = metadata.artist?.toString() ?: "only real music"
         val extras = metadata.extras
+        val mainId = extras?.takeIf { it.containsKey(PlaybackService.EXTRA_MAIN_ID) }
+            ?.getInt(PlaybackService.EXTRA_MAIN_ID)
+        val mainLastPlayEpoch = extras
+            ?.takeIf { it.containsKey(PlaybackService.EXTRA_MAIN_LAST_PLAY_EPOCH) }
+            ?.getLong(PlaybackService.EXTRA_MAIN_LAST_PLAY_EPOCH)
         val otherTitles = extras?.getStringArrayList(PlaybackService.EXTRA_OTHER_TITLES).orEmpty()
         val otherArtists = extras?.getStringArrayList(PlaybackService.EXTRA_OTHER_ARTISTS).orEmpty()
         val otherTracks = otherTitles.indices.map { index ->
@@ -179,6 +188,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             it.copy(
                 connected = true,
                 userWantsPlaying = wantsPlaying,
+                mainId = mainId,
+                mainLastPlayEpoch = mainLastPlayEpoch,
                 mainTitle = title,
                 mainArtist = artist,
                 otherTracks = otherTracks,

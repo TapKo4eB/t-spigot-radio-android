@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import net.tspigot.radio.AppSettings
+import net.tspigot.radio.data.ChatRepository
 
 data class SettingsUiState(
     val chatName: String = "",
@@ -29,8 +30,12 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun setChatName(name: String) {
-        AppSettings.setChatName(getApplication(), name)
-        _uiState.update { it.copy(chatName = name.trim()) }
+        val trimmed = name.trim()
+        AppSettings.setChatName(getApplication(), trimmed)
+        _uiState.update { it.copy(chatName = trimmed) }
+        if (trimmed.isEmpty()) {
+            ChatRepository.onChatNameCleared()
+        }
     }
 
     fun setBookmarkOnLike(enabled: Boolean) {
