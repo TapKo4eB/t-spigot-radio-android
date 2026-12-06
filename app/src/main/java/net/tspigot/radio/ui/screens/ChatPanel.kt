@@ -211,6 +211,45 @@ fun ChatPanel(
             .fillMaxWidth()
             .windowInsetsPadding(windowInsets)
     ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .pointerInput(isExpanded) {
+                    var totalDrag = 0f
+                    detectVerticalDragGestures(
+                        onDragStart = { totalDrag = 0f },
+                        onDragEnd = {
+                            if (totalDrag < -30f && !isExpanded) {
+                                onToggleExpand()
+                            } else if (totalDrag > 30f && isExpanded) {
+                                onToggleExpand()
+                            }
+                        },
+                        onDragCancel = { totalDrag = 0f },
+                        onVerticalDrag = { change, dragAmount ->
+                            change.consume()
+                            totalDrag += dragAmount
+                        }
+                    )
+                }
+                .clickable { onToggleExpand() }
+                .padding(vertical = 10.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.more_horiz),
+                contentDescription = if (isExpanded) {
+                    stringResource(R.string.content_desc_collapse_chat)
+                } else {
+                    stringResource(R.string.content_desc_expand_chat)
+                },
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
+                modifier = Modifier
+                    .width(36.dp)
+                    .height(24.dp)
+            )
+        }
+
         HorizontalDivider()
         Spacer(modifier = Modifier.height(4.dp))
 
