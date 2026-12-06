@@ -34,7 +34,7 @@ class ChatViewModel(
     val uiState = _uiState.asStateFlow()
 
     init {
-        ChatRepository.start(application)
+        ChatRepository.acquire(application, this)
 
         viewModelScope.launch {
             ChatRepository.connected.collect { isConnected ->
@@ -89,5 +89,10 @@ class ChatViewModel(
 
     fun reconnect() {
         ChatRepository.reconnect()
+    }
+
+    override fun onCleared() {
+        ChatRepository.release(this)
+        super.onCleared()
     }
 }

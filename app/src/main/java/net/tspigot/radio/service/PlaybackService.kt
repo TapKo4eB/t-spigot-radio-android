@@ -68,7 +68,7 @@ class PlaybackService : MediaSessionService() {
     override fun onCreate() {
         super.onCreate()
 
-        ChatRepository.start(this)
+        ChatRepository.acquire(this, this)
 
         audioAttributes = AudioAttributes.Builder()
             .setUsage(C.USAGE_MEDIA)
@@ -336,7 +336,8 @@ class PlaybackService : MediaSessionService() {
         }
         prefsListener = null
         ChatRepository.isPlaybackActive = false
-        ChatRepository.stop()
+        ChatRepository.stopTtsSpeech()
+        ChatRepository.release(this)
         trackJob?.cancel()
         serviceScope.cancel()
 
