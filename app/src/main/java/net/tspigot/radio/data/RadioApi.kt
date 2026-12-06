@@ -25,6 +25,21 @@ internal object RadioApi {
         }
     }
 
+    suspend fun nowPlaying(): NowPlayingResponse = request("/api/nowPlaying", "application/json") { body ->
+        val text = body.string()
+        if (text.isBlank()) return@request NowPlayingResponse()
+        val array = JSONArray(text)
+        val tracks = List(array.length()) { index ->
+            val trackJson = array.getJSONObject(index)
+            NowPlaying(
+                title = trackJson.optNonBlankString("title") ?: "Unknown track",
+                artist = trackJson.optNonBlankString("artist") ?: "Unknown artist",
+                type = trackJson.optNonBlankString("type")
+            )
+        }
+        NowPlayingResponse(tracks = tracks)
+    } ?: NowPlayingResponse()
+
     suspend fun history(): List<NowPlaying>? = request("/api/history", "application/json") { body ->
         val text = body.string()
         val array = JSONArray(text)
