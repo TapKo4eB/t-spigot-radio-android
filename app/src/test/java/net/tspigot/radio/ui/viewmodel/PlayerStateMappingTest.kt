@@ -75,4 +75,64 @@ class PlayerStateMappingTest {
         assertFalse(nextTrack.userWantsPlaying)
         assertEquals("Playback error (X)", nextTrack.statusMessage)
     }
+
+    @Test
+    fun buildCoverQuery_skipsPlaceholdersAndNonMusicTypes() {
+        val placeholderTitles = setOf("t spigot radio", "Unknown track")
+        val placeholderArtists = setOf("only real music", "Unknown artist")
+
+        assertNull(
+            buildCoverQuery(
+                title = "t spigot radio",
+                artist = "only real music",
+                album = null,
+                trackType = null,
+                placeholderTitles = placeholderTitles,
+                placeholderArtists = placeholderArtists
+            )
+        )
+        assertNull(
+            buildCoverQuery(
+                title = "Station Bumper",
+                artist = "Radio",
+                album = null,
+                trackType = "BUMP",
+                placeholderTitles = placeholderTitles,
+                placeholderArtists = placeholderArtists
+            )
+        )
+        assertNull(
+            buildCoverQuery(
+                title = "Ad Break",
+                artist = "Sponsor",
+                album = null,
+                trackType = "COMMERCIAL",
+                placeholderTitles = placeholderTitles,
+                placeholderArtists = placeholderArtists
+            )
+        )
+
+        val valid = buildCoverQuery(
+            title = "Put Everything Together (1972 Poland)",
+            artist = "PLUS",
+            album = "Debut",
+            trackType = "FULL_TRACK",
+            placeholderTitles = placeholderTitles,
+            placeholderArtists = placeholderArtists
+        )!!
+        assertEquals("Put Everything Together (1972 Poland)", valid.title)
+        assertEquals("PLUS", valid.artist)
+        assertEquals("Debut", valid.album)
+
+        val unknownArtist = buildCoverQuery(
+            title = "Mystery Track",
+            artist = "Unknown artist",
+            album = null,
+            trackType = "AMBIENCE",
+            placeholderTitles = placeholderTitles,
+            placeholderArtists = placeholderArtists
+        )!!
+        assertEquals("Mystery Track", unknownArtist.title)
+        assertEquals("", unknownArtist.artist)
+    }
 }

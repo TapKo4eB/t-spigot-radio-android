@@ -22,8 +22,11 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -42,20 +45,26 @@ import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -63,11 +72,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -79,13 +90,20 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.core.graphics.createBitmap
 import net.tspigot.radio.ui.activities.BookmarksActivity
 import net.tspigot.radio.ui.activities.HistoryActivity
 import net.tspigot.radio.R
+import net.tspigot.radio.ui.theme.TSpigotRadioTheme
 import net.tspigot.radio.ui.viewmodel.PlayerUiState
 import net.tspigot.radio.ui.viewmodel.ChatUiState
 import net.tspigot.radio.util.SongColors
@@ -93,6 +111,209 @@ import net.tspigot.radio.util.parseSongTitle
 import net.tspigot.radio.ui.activities.SettingsActivity
 
 private const val IMAGE_FADE_DURATION_MS = 5000
+private val SONG_COVER_SIZE = 168.dp
+private val SONG_COVER_CORNER_RADIUS = 12.dp
+private const val COVER_MAX_ZOOM = 4f
+private const val COVER_DOUBLE_TAP_ZOOM = 2.5f
+
+@Composable
+private fun SongCoverDisplay(
+    coverArt: Bitmap?,
+    title: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var displayedCover by remember { mutableStateOf(coverArt) }
+    if (coverArt != null) {
+        displayedCover = coverArt
+    }
+
+    AnimatedVisibility(
+        visible = coverArt != null,
+        enter = fadeIn(tween(800)) + expandVertically(
+            animationSpec = tween(500),
+            expandFrom = Alignment.CenterVertically
+        ),
+        exit = fadeOut(tween(600)) + shrinkVertically(
+            animationSpec = tween(500),
+            shrinkTowards = Alignment.CenterVertically
+        ),
+        modifier = modifier
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Surface(
+                onClick = onClick,
+                enabled = coverArt != null,
+                shape = RoundedCornerShape(SONG_COVER_CORNER_RADIUS),
+                color = Color.Transparent,
+                shadowElevation = 8.dp,
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f)),
+                modifier = Modifier.size(SONG_COVER_SIZE)
+            ) {
+                AnimatedContent(
+                    targetState = displayedCover,
+                    transitionSpec = {
+                        fadeIn(tween(600)).togetherWith(fadeOut(tween(400)))
+                    },
+                    label = "songCover"
+                ) { bitmap ->
+                    if (bitmap != null) {
+                        val imageBitmap = remember(bitmap) { bitmap.asImageBitmap() }
+                        Image(
+                            bitmap = imageBitmap,
+                            contentDescription = stringResource(R.string.content_desc_song_cover, title),
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(16.dp))
+        }
+    }
+}
+
+@Composable
+private fun FullScreenCoverDialog(
+    coverArt: Bitmap,
+    title: String,
+    artist: String,
+    onDismiss: () -> Unit,
+) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false
+        )
+    ) {
+        FullScreenCoverContent(
+            coverArt = coverArt,
+            title = title,
+            artist = artist,
+            onDismiss = onDismiss
+        )
+    }
+}
+
+@Composable
+private fun FullScreenCoverContent(
+    coverArt: Bitmap,
+    title: String,
+    artist: String,
+    onDismiss: () -> Unit,
+) {
+    val imageBitmap = remember(coverArt) { coverArt.asImageBitmap() }
+    val (parsedTitle, _) = remember(title) { parseSongTitle(title) }
+    var scale by remember(coverArt) { mutableFloatStateOf(1f) }
+    var offset by remember(coverArt) { mutableStateOf(Offset.Zero) }
+    var containerSize by remember { mutableStateOf(IntSize.Zero) }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.92f))
+            .onSizeChanged { containerSize = it }
+            .pointerInput(coverArt) {
+                detectTapGestures(
+                    onTap = {
+                        if (scale <= 1f) {
+                            onDismiss()
+                        }
+                    },
+                    onDoubleTap = {
+                        if (scale > 1f) {
+                            scale = 1f
+                            offset = Offset.Zero
+                        } else {
+                            scale = COVER_DOUBLE_TAP_ZOOM
+                        }
+                    }
+                )
+            }
+            .pointerInput(coverArt) {
+                detectTransformGestures { _, pan, zoom, _ ->
+                    val newScale = (scale * zoom).coerceIn(1f, COVER_MAX_ZOOM)
+                    scale = newScale
+                    if (newScale <= 1f) {
+                        offset = Offset.Zero
+                    } else {
+                        val maxOffsetX = (containerSize.width * (newScale - 1f)) / 2f
+                        val maxOffsetY = (containerSize.height * (newScale - 1f)) / 2f
+                        offset = Offset(
+                            x = (offset.x + pan.x).coerceIn(-maxOffsetX, maxOffsetX),
+                            y = (offset.y + pan.y).coerceIn(-maxOffsetY, maxOffsetY)
+                        )
+                    }
+                }
+            }
+    ) {
+        Image(
+            bitmap = imageBitmap,
+            contentDescription = stringResource(R.string.content_desc_song_cover, title),
+            contentScale = ContentScale.Fit,
+            modifier = Modifier
+                .align(Alignment.Center)
+                .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .padding(horizontal = 16.dp, vertical = 64.dp)
+                .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                    translationX = offset.x
+                    translationY = offset.y
+                }
+        )
+
+        IconButton(
+            onClick = onDismiss,
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .padding(12.dp)
+                .background(Color.Black.copy(alpha = 0.5f), CircleShape)
+        ) {
+            Icon(
+                painter = painterResource(id = R.drawable.close),
+                contentDescription = stringResource(R.string.action_close),
+                tint = Color.White
+            )
+        }
+
+        AnimatedVisibility(
+            visible = scale <= 1.05f,
+            enter = fadeIn(tween(200)),
+            exit = fadeOut(tween(150)),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .padding(horizontal = 24.dp, vertical = 16.dp)
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    text = parsedTitle,
+                    color = Color.White,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontStyle = FontStyle.Italic,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (artist.isNotBlank()) {
+                    Text(
+                        text = stringResource(R.string.track_by_artist, artist),
+                        color = SongColors.Artist,
+                        fontSize = 14.sp,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+    }
+}
 
 @Composable
 private fun SongInfoDisplay(
@@ -308,6 +529,7 @@ private fun PlayerContent(
     contentInsets: WindowInsets,
     onTogglePlayback: () -> Unit,
     onLike: () -> Unit,
+    onCoverClick: () -> Unit,
     onFloatingBookmarkFinished: (Long) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -356,6 +578,12 @@ private fun PlayerContent(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center
                 ) {
+                    SongCoverDisplay(
+                        coverArt = state.coverArt,
+                        title = state.mainTitle,
+                        onClick = onCoverClick
+                    )
+
                     SongInfoDisplay(
                         mainTitle = state.mainTitle,
                         mainArtist = state.mainArtist,
@@ -476,6 +704,13 @@ fun PlayerScreen(
     }
 
     var isChatExpanded by rememberSaveable { mutableStateOf(false) }
+    var isCoverFullScreen by rememberSaveable { mutableStateOf(false) }
+
+    LaunchedEffect(state.coverArt) {
+        if (state.coverArt == null) {
+            isCoverFullScreen = false
+        }
+    }
 
     val windowSize = LocalWindowInfo.current.containerSize
     val density = LocalDensity.current
@@ -494,6 +729,13 @@ fun PlayerScreen(
     val handleLike = {
         if (onLike()) {
             floatingBookmarkIds = floatingBookmarkIds + System.nanoTime()
+        }
+    }
+
+    val handleCoverClick = {
+        if (state.coverArt != null) {
+            focusManager.clearFocus()
+            isCoverFullScreen = true
         }
     }
 
@@ -526,6 +768,7 @@ fun PlayerScreen(
                         .only(WindowInsetsSides.Top + WindowInsetsSides.Bottom + WindowInsetsSides.Start),
                     onTogglePlayback = onTogglePlayback,
                     onLike = handleLike,
+                    onCoverClick = handleCoverClick,
                     onFloatingBookmarkFinished = handleFloatingBookmarkFinished
                 )
             }
@@ -575,6 +818,7 @@ fun PlayerScreen(
                     ),
                     onTogglePlayback = onTogglePlayback,
                     onLike = handleLike,
+                    onCoverClick = handleCoverClick,
                     onFloatingBookmarkFinished = handleFloatingBookmarkFinished
                 )
             }
@@ -598,6 +842,68 @@ fun PlayerScreen(
                 modifier = (if (isChatExpanded) Modifier.weight(1f) else Modifier)
                     .padding(horizontal = 12.dp)
                     .padding(bottom = 12.dp)
+            )
+        }
+    }
+
+    val fullScreenCover = state.coverArt
+    if (isCoverFullScreen && fullScreenCover != null) {
+        FullScreenCoverDialog(
+            coverArt = fullScreenCover,
+            title = state.mainTitle,
+            artist = state.mainArtist,
+            onDismiss = { isCoverFullScreen = false }
+        )
+    }
+}
+
+@Preview(showBackground = true, widthDp = 390, heightDp = 844)
+@Composable
+private fun FullScreenCoverPreview() {
+    val previewCover = remember {
+        createBitmap(256, 256).apply {
+            eraseColor(android.graphics.Color.rgb(72, 118, 102))
+        }
+    }
+    TSpigotRadioTheme {
+        FullScreenCoverContent(
+            coverArt = previewCover,
+            title = "Put Everything Together (1972 Poland)",
+            artist = "PLUS",
+            onDismiss = {}
+        )
+    }
+}
+
+@Preview(showBackground = true, widthDp = 390, heightDp = 844)
+@Composable
+private fun PlayerScreenWithCoverPreview() {
+    val previewCover = remember {
+        createBitmap(64, 64).apply {
+            eraseColor(android.graphics.Color.rgb(72, 118, 102))
+        }
+    }
+    TSpigotRadioTheme {
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = MaterialTheme.colorScheme.background
+        ) {
+            PlayerScreen(
+                state = PlayerUiState(
+                    connected = true,
+                    userWantsPlaying = true,
+                    mainTitle = "Put Everything Together (1972 Poland)",
+                    mainArtist = "PLUS",
+                    slogan = "only real music, broadcast live",
+                    coverArt = previewCover
+                ),
+                chatState = ChatUiState(connected = true),
+                onTogglePlayback = {},
+                onLike = { false },
+                onChatInputChange = {},
+                onSendChat = {},
+                onReconnectChat = {},
+                onToggleChatTts = {}
             )
         }
     }

@@ -48,6 +48,7 @@ internal object RadioApi {
             val trackJson = array.getJSONObject(index)
             NowPlaying(
                 id = trackJson.optIntOrNull("id"),
+                album = trackJson.optNonBlankString("album"),
                 lastPlayEpoch = trackJson.optLongOrNull("lastPlayEpoch"),
                 title = trackJson.optNonBlankString("title") ?: "Unknown track",
                 artist = trackJson.optNonBlankString("artist") ?: "Unknown artist",

@@ -12,7 +12,9 @@ import androidx.activity.viewModels
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.displayCutout
@@ -24,6 +26,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -33,6 +37,7 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -40,6 +45,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -61,7 +67,11 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import net.tspigot.radio.BuildConfig
 import net.tspigot.radio.R
+import net.tspigot.radio.data.cover.SongCoverRepository
+import net.tspigot.radio.data.cover.moveItemByDelta
+import net.tspigot.radio.data.cover.reorderByDefaultIds
 import net.tspigot.radio.ui.theme.TSpigotRadioTheme
+import net.tspigot.radio.ui.viewmodel.CoverProviderOption
 import net.tspigot.radio.ui.viewmodel.SettingsUiState
 import net.tspigot.radio.ui.viewmodel.SettingsViewModel
 
@@ -82,6 +92,7 @@ class SettingsActivity : ComponentActivity() {
                     onSetChatName = viewModel::setChatName,
                     onSetBookmarkOnLike = viewModel::setBookmarkOnLike,
                     onSetLargeBuffer = viewModel::setLargeBuffer,
+                    onSetCoverProviders = viewModel::setCoverProviders,
                     onBack = { finish() }
                 )
             }
@@ -101,11 +112,13 @@ private fun SettingsScreen(
     onSetChatName: (String) -> Unit,
     onSetBookmarkOnLike: (Boolean) -> Unit,
     onSetLargeBuffer: (Boolean) -> Unit,
+    onSetCoverProviders: (List<CoverProviderOption>) -> Unit,
     onBack: () -> Unit,
     versionName: String = BuildConfig.VERSION_NAME
 ) {
     val chatName = state.chatName
     var showDialog by rememberSaveable { mutableStateOf(false) }
+    var showCoverProvidersDialog by rememberSaveable { mutableStateOf(false) }
     val bookmarkOnLike = state.bookmarkOnLike
 
     Scaffold(
@@ -176,6 +189,17 @@ private fun SettingsScreen(
                     }
                 )
             }
+            item {
+                val activeSummary = state.coverProviders
+                    .filter { it.enabled }
+                    .joinToString(separator = " → ") { it.displayName }
+                    .ifEmpty { stringResource(R.string.settings_cover_providers_disabled) }
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.settings_cover_providers_title)) },
+                    supportingContent = { Text(activeSummary) },
+                    modifier = Modifier.clickable { showCoverProvidersDialog = true }
+                )
+            }
 
             item { SettingsGroupHeader(stringResource(R.string.settings_group_tts)) }
             item {
@@ -221,6 +245,159 @@ private fun SettingsScreen(
                 TextButton(onClick = { showDialog = false }) { Text(stringResource(R.string.action_cancel)) }
             }
         )
+    }
+
+    if (showCoverProvidersDialog) {
+        CoverProvidersDialog(
+            providers = state.coverProviders,
+            onDismiss = { showCoverProvidersDialog = false },
+            onSave = { updated ->
+                onSetCoverProviders(updated)
+                showCoverProvidersDialog = false
+            }
+        )
+    }
+}
+
+@Composable
+private fun CoverProvidersDialog(
+    providers: List<CoverProviderOption>,
+    onDismiss: () -> Unit,
+    onSave: (List<CoverProviderOption>) -> Unit,
+) {
+    val defaultOrderIds = remember { SongCoverRepository.defaultProviders.map { it.id } }
+    var draft by remember(providers) { mutableStateOf(providers) }
+    val isDefaultOrder = draft.map { it.id } == defaultOrderIds
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.settings_cover_providers_title)) },
+        text = {
+            CoverProvidersEditorContent(
+                providers = draft,
+                onMove = { index, delta -> draft = moveItemByDelta(draft, index, delta) },
+                onToggle = { id, checked ->
+                    draft = draft.map { item ->
+                        if (item.id == id) item.copy(enabled = checked) else item
+                    }
+                }
+            )
+        },
+        confirmButton = {
+            CoverProvidersDialogActions(
+                isDefaultOrder = isDefaultOrder,
+                onResetOrder = {
+                    draft = reorderByDefaultIds(draft, defaultOrderIds) { it.id }
+                },
+                onDismiss = onDismiss,
+                onSave = { onSave(draft) }
+            )
+        }
+    )
+}
+
+@Composable
+private fun CoverProvidersDialogActions(
+    isDefaultOrder: Boolean,
+    onResetOrder: () -> Unit,
+    onDismiss: () -> Unit,
+    onSave: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        TextButton(
+            enabled = !isDefaultOrder,
+            onClick = onResetOrder
+        ) {
+            Text(stringResource(R.string.action_reset_order))
+        }
+        Spacer(modifier = Modifier.weight(1f))
+        TextButton(onClick = onDismiss) {
+            Text(stringResource(R.string.action_cancel))
+        }
+        Spacer(modifier = Modifier.width(8.dp))
+        TextButton(onClick = onSave) {
+            Text(stringResource(R.string.action_save))
+        }
+    }
+}
+
+@Composable
+private fun CoverProvidersEditorContent(
+    providers: List<CoverProviderOption>,
+    onMove: (index: Int, delta: Int) -> Unit,
+    onToggle: (id: String, enabled: Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Text(
+            text = stringResource(R.string.settings_cover_providers_dialog_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(bottom = 8.dp)
+        )
+
+        providers.forEachIndexed { index, provider ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(
+                    enabled = index > 0,
+                    onClick = { onMove(index, -1) },
+                    modifier = Modifier.size(36.dp)
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.arrow_up),
+                        contentDescription = stringResource(
+                            R.string.content_desc_move_provider_up,
+                            provider.displayName
+                        ),
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                IconButton(
+                    enabled = index < providers.lastIndex,
+                    onClick = { onMove(index, 1) },
+                    modifier = Modifier.size(36.dp)
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.arrow_down),
+                        contentDescription = stringResource(
+                            R.string.content_desc_move_provider_down,
+                            provider.displayName
+                        ),
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                Text(
+                    text = provider.displayName,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = if (provider.enabled) {
+                        MaterialTheme.colorScheme.onSurface
+                    } else {
+                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f)
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(horizontal = 8.dp)
+                )
+                Switch(
+                    checked = provider.enabled,
+                    onCheckedChange = { checked -> onToggle(provider.id, checked) }
+                )
+            }
+        }
     }
 }
 
@@ -327,12 +504,54 @@ private fun SettingsAboutBox(versionName: String) {
 private fun SettingsScreenPreview() {
     TSpigotRadioTheme {
         SettingsScreen(
-            state = SettingsUiState(chatName = "Listener", bookmarkOnLike = true, largeBuffer = false),
+            state = SettingsUiState(
+                chatName = "Listener",
+                bookmarkOnLike = true,
+                largeBuffer = false,
+                coverProviders = listOf(
+                    CoverProviderOption("itunes", "iTunes", enabled = true),
+                    CoverProviderOption("musicbrainz", "MusicBrainz", enabled = true),
+                    CoverProviderOption("deezer", "Deezer", enabled = true)
+                )
+            ),
             onSetChatName = {},
             onSetBookmarkOnLike = {},
             onSetLargeBuffer = {},
+            onSetCoverProviders = {},
             onBack = {},
             versionName = "0.0.15"
         )
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun CoverProvidersDialogPreview() {
+    TSpigotRadioTheme {
+        Surface {
+            Column(modifier = Modifier.padding(24.dp)) {
+                Text(
+                    text = stringResource(R.string.settings_cover_providers_title),
+                    style = MaterialTheme.typography.headlineSmall,
+                    modifier = Modifier.padding(bottom = 16.dp)
+                )
+                CoverProvidersEditorContent(
+                    providers = listOf(
+                        CoverProviderOption("deezer", "Deezer", enabled = true),
+                        CoverProviderOption("itunes", "iTunes", enabled = true),
+                        CoverProviderOption("musicbrainz", "MusicBrainz", enabled = false)
+                    ),
+                    onMove = { _, _ -> },
+                    onToggle = { _, _ -> }
+                )
+                Spacer(modifier = Modifier.height(24.dp))
+                CoverProvidersDialogActions(
+                    isDefaultOrder = false,
+                    onResetOrder = {},
+                    onDismiss = {},
+                    onSave = {}
+                )
+            }
+        }
     }
 }

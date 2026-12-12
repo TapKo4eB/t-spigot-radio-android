@@ -60,6 +60,7 @@ class PlaybackService : MediaSessionService() {
         const val EXTRA_OTHER_ARTISTS = "net.tspigot.radio.extra.OTHER_ARTISTS"
         const val EXTRA_MAIN_ID = "net.tspigot.radio.extra.MAIN_ID"
         const val EXTRA_MAIN_LAST_PLAY_EPOCH = "net.tspigot.radio.extra.MAIN_LAST_PLAY_EPOCH"
+        const val EXTRA_MAIN_TYPE = "net.tspigot.radio.extra.MAIN_TYPE"
         private const val ACTION_TOGGLE_TTS = "net.tspigot.radio.action.TOGGLE_TTS"
         internal val MAIN_TYPES = setOf("FULL_TRACK", "AMBIENCE", "BED", "COMMERCIAL", "BUMP")
         internal val OTHER_TYPES = setOf("VOICE", "ENV", "RHYTHM")
@@ -221,6 +222,7 @@ class PlaybackService : MediaSessionService() {
         selected.mainLastPlayEpoch?.let {
             extras.putLong(EXTRA_MAIN_LAST_PLAY_EPOCH, it)
         } ?: extras.remove(EXTRA_MAIN_LAST_PLAY_EPOCH)
+        selected.mainType?.let { extras.putString(EXTRA_MAIN_TYPE, it) } ?: extras.remove(EXTRA_MAIN_TYPE)
         if (selected.otherTitles.isNotEmpty()) {
             extras.putStringArrayList(EXTRA_OTHER_TITLES, ArrayList(selected.otherTitles))
             extras.putStringArrayList(EXTRA_OTHER_ARTISTS, ArrayList(selected.otherArtists))
@@ -234,6 +236,7 @@ class PlaybackService : MediaSessionService() {
                 currentItem.mediaMetadata.buildUpon()
                     .setTitle(selected.title)
                     .setArtist(selected.artist)
+                    .setAlbumTitle(selected.album)
                     .setExtras(extras)
                     .build()
             )
@@ -345,7 +348,9 @@ internal data class SelectedTrackMetadata(
     val mainId: Int?,
     val mainLastPlayEpoch: Long?,
     val otherTitles: List<String>,
-    val otherArtists: List<String>
+    val otherArtists: List<String>,
+    val album: String? = null,
+    val mainType: String? = null
 )
 
 internal fun selectTrackMetadata(
@@ -361,6 +366,8 @@ internal fun selectTrackMetadata(
         mainId = mainTrack.id,
         mainLastPlayEpoch = mainTrack.lastPlayEpoch,
         otherTitles = otherTracks.map { it.title ?: unknownTrack },
-        otherArtists = otherTracks.map { it.artist ?: unknownArtist }
+        otherArtists = otherTracks.map { it.artist ?: unknownArtist },
+        album = mainTrack.album,
+        mainType = mainTrack.type
     )
 }

@@ -31,6 +31,7 @@
     <string name="content_desc_bookmarks">Bookmarks</string>
     <string name="content_desc_liked">Liked</string>
     <string name="content_desc_like">Like</string>
+    <string name="content_desc_song_cover">Album cover for %1$s</string>
     <string name="content_desc_scroll_to_bottom">Scroll to bottom</string>
     <string name="content_desc_expand_chat">Expand chat</string>
     <string name="content_desc_collapse_chat">Collapse chat</string>
@@ -46,6 +47,12 @@
     <string name="settings_bookmark_on_like">Bookmark songs on like</string>
     <string name="settings_large_buffer_title">Long buffer mode</string>
     <string name="settings_large_buffer_subtitle">Makes you wait before playback, good for driving</string>
+    <string name="settings_cover_providers_title">Cover art sources</string>
+    <string name="settings_cover_providers_disabled">Disabled</string>
+    <string name="settings_cover_providers_dialog_hint">APIs are requested in order from top to bottom.</string>
+    <string name="action_reset_order">Reset</string>
+    <string name="content_desc_move_provider_up">Move %1$s up</string>
+    <string name="content_desc_move_provider_down">Move %1$s down</string>
     <string name="settings_tts_title">System TTS settings</string>
     <string name="settings_tts_subtitle">Open Android voice and speech settings</string>
     <string name="settings_about_app">t spigot radio android player</string>

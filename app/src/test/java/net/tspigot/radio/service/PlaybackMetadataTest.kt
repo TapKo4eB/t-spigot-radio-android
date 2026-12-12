@@ -11,7 +11,14 @@ class PlaybackMetadataTest {
     fun selectTrackMetadata_picksFirstMainAndPreservesPipesInOthers() {
         val tracks = listOf(
             NowPlaying(id = 1, title = "Intro", artist = "Host", type = "VOICE"),
-            NowPlaying(id = 2, title = "Main Song", artist = "Main Artist", type = "FULL_TRACK", lastPlayEpoch = 500L),
+            NowPlaying(
+                id = 2,
+                title = "Main Song",
+                artist = "Main Artist",
+                album = "Main Album",
+                type = "FULL_TRACK",
+                lastPlayEpoch = 500L
+            ),
             NowPlaying(id = 3, title = "Second Main", artist = "Ignored", type = "FULL_TRACK"),
             NowPlaying(id = 4, title = "Rain | Thunder", artist = "Nature | FX", type = "ENV")
         )
@@ -20,6 +27,8 @@ class PlaybackMetadataTest {
 
         assertEquals("Main Song", selected.title)
         assertEquals("Main Artist", selected.artist)
+        assertEquals("Main Album", selected.album)
+        assertEquals("FULL_TRACK", selected.mainType)
         assertEquals(2, selected.mainId)
         assertEquals(500L, selected.mainLastPlayEpoch)
         assertEquals(listOf("Intro", "Rain | Thunder"), selected.otherTitles)
