@@ -78,6 +78,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -100,6 +101,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.graphics.createBitmap
+import kotlin.math.roundToInt
 import net.tspigot.radio.ui.activities.BookmarksActivity
 import net.tspigot.radio.ui.activities.HistoryActivity
 import net.tspigot.radio.R
@@ -116,26 +118,48 @@ private val SONG_COVER_CORNER_RADIUS = 12.dp
 private const val COVER_MAX_ZOOM = 4f
 private const val COVER_DOUBLE_TAP_ZOOM = 2.5f
 
+private class CoverVisibilityTracker(
+    var lastHidden: Boolean,
+    var lastHasCover: Boolean,
+    var fastTransition: Boolean = false,
+)
+
 @Composable
 private fun SongCoverDisplay(
     coverArt: Bitmap?,
     title: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    hidden: Boolean = false,
 ) {
     var displayedCover by remember { mutableStateOf(coverArt) }
     if (coverArt != null) {
         displayedCover = coverArt
     }
 
+    val hasCover = coverArt != null
+    val tracker = remember { CoverVisibilityTracker(lastHidden = hidden, lastHasCover = hasCover) }
+    if (hidden != tracker.lastHidden) {
+        tracker.lastHidden = hidden
+        tracker.fastTransition = true
+    } else if (hasCover != tracker.lastHasCover) {
+        tracker.lastHasCover = hasCover
+        tracker.fastTransition = false
+    }
+
+    val isVisible = hasCover && !hidden
+    val enterFadeMs = if (tracker.fastTransition) 250 else 800
+    val exitFadeMs = if (tracker.fastTransition) 200 else 600
+    val sizeAnimMs = if (tracker.fastTransition) 250 else 500
+
     AnimatedVisibility(
-        visible = coverArt != null,
-        enter = fadeIn(tween(800)) + expandVertically(
-            animationSpec = tween(500),
+        visible = isVisible,
+        enter = fadeIn(tween(enterFadeMs)) + expandVertically(
+            animationSpec = tween(sizeAnimMs),
             expandFrom = Alignment.CenterVertically
         ),
-        exit = fadeOut(tween(600)) + shrinkVertically(
-            animationSpec = tween(500),
+        exit = fadeOut(tween(exitFadeMs)) + shrinkVertically(
+            animationSpec = tween(sizeAnimMs),
             shrinkTowards = Alignment.CenterVertically
         ),
         modifier = modifier
@@ -143,7 +167,7 @@ private fun SongCoverDisplay(
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Surface(
                 onClick = onClick,
-                enabled = coverArt != null,
+                enabled = isVisible,
                 shape = RoundedCornerShape(SONG_COVER_CORNER_RADIUS),
                 color = Color.Transparent,
                 shadowElevation = 8.dp,
@@ -474,9 +498,13 @@ private fun BoxScope.FloatingBookmarkIcon(onFinished: () -> Unit) {
 }
 
 @Composable
-private fun PlayerNavButtons(context: Context) {
+private fun PlayerNavButtons(
+    context: Context,
+    enabled: Boolean = true,
+) {
     Row {
         IconButton(
+            enabled = enabled,
             onClick = {
                 context.startActivity(Intent(context, SettingsActivity::class.java))
             }
@@ -488,6 +516,7 @@ private fun PlayerNavButtons(context: Context) {
         }
 
         IconButton(
+            enabled = enabled,
             onClick = {
                 context.startActivity(
                     Intent(context, HistoryActivity::class.java)
@@ -501,6 +530,7 @@ private fun PlayerNavButtons(context: Context) {
         }
 
         IconButton(
+            enabled = enabled,
             onClick = {
                 context.startActivity(
                     Intent(context, BookmarksActivity::class.java)
@@ -515,13 +545,53 @@ private fun PlayerNavButtons(context: Context) {
     }
 }
 
+/**
+ * Places [header] at the top and offsets [body] below it according to [headerCollisionFraction]
+ * (`1f` = body sits completely below header with no overlap; `0f` = body spans the full height
+ * on top of the blurred header with zero layout collision).
+ */
+@Composable
+private fun PlayerHeaderOverlayLayout(
+    headerCollisionFraction: () -> Float,
+    header: @Composable () -> Unit,
+    body: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Layout(
+        content = {
+            Box { header() }
+            Box(propagateMinConstraints = true) { body() }
+        },
+        modifier = modifier
+    ) { measurables, constraints ->
+        val headerPlaceable = measurables[0].measure(
+            constraints.copy(minWidth = 0, minHeight = 0)
+        )
+        val collisionFraction = headerCollisionFraction().coerceIn(0f, 1f)
+        val bodyTopOffset = (headerPlaceable.height * collisionFraction)
+            .roundToInt()
+            .coerceIn(0, constraints.maxHeight)
+        val bodyHeight = (constraints.maxHeight - bodyTopOffset).coerceAtLeast(0)
+        val bodyPlaceable = measurables[1].measure(
+            constraints.copy(minHeight = bodyHeight, maxHeight = bodyHeight)
+        )
+
+        layout(constraints.maxWidth, constraints.maxHeight) {
+            headerPlaceable.placeRelative(x = 0, y = 0)
+            bodyPlaceable.placeRelative(x = 0, y = bodyTopOffset)
+        }
+    }
+}
+
 @Composable
 private fun PlayerContent(
     state: PlayerUiState,
     chatConnected: Boolean,
+    keyboardVisible: Boolean,
     sloganText: String,
     sloganAlpha: Animatable<Float, AnimationVector1D>,
     sloganBackgroundAlphaProvider: () -> Float,
+    headerCollisionFractionProvider: () -> Float,
     backgroundImage: Bitmap?,
     backgroundImageAlpha: Animatable<Float, AnimationVector1D>,
     blurRadius: Dp,
@@ -550,101 +620,105 @@ private fun PlayerContent(
             )
         }
 
-        Column(
+        PlayerHeaderOverlayLayout(
+            headerCollisionFraction = headerCollisionFractionProvider,
             modifier = Modifier
                 .fillMaxSize()
-                .windowInsetsPadding(contentInsets)
-        ) {
-            SloganWithFloatingNavButtons(
-                sloganText = sloganText,
-                sloganAlphaProvider = { sloganAlpha.value },
-                sloganBackgroundAlphaProvider = sloganBackgroundAlphaProvider,
-                blurRadius = blurRadius
-            ) {
-                PlayerNavButtons(context)
-            }
-
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 8.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
+                .windowInsetsPadding(contentInsets),
+            header = {
+                SloganWithFloatingNavButtons(
+                    sloganText = sloganText,
+                    sloganAlphaProvider = { sloganAlpha.value },
+                    sloganBackgroundAlphaProvider = sloganBackgroundAlphaProvider,
+                    blurRadius = blurRadius,
+                    showButtons = !keyboardVisible
                 ) {
-                    SongCoverDisplay(
-                        coverArt = state.coverArt,
-                        title = state.mainTitle,
-                        onClick = onCoverClick
-                    )
-
-                    SongInfoDisplay(
-                        mainTitle = state.mainTitle,
-                        mainArtist = state.mainArtist,
-                        otherTracks = state.otherTracks
-                    )
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    PlayerNavButtons(context = context, enabled = !keyboardVisible)
+                }
+            },
+            body = {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState()),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
                     ) {
-                        Button(
-                            enabled = state.connected,
-                            onClick = onTogglePlayback
-                        ) {
-                            Text(
-                                text = when {
-                                    !state.connected -> stringResource(R.string.action_connecting)
-                                    state.userWantsPlaying -> stringResource(R.string.action_pause)
-                                    else -> stringResource(R.string.action_play)
-                                }
-                            )
-                        }
+                        SongCoverDisplay(
+                            coverArt = state.coverArt,
+                            title = state.mainTitle,
+                            onClick = onCoverClick,
+                            hidden = keyboardVisible
+                        )
 
-                        Box {
-                            IconButton(
-                                enabled = chatConnected,
-                                onClick = onLike
+                        SongInfoDisplay(
+                            mainTitle = state.mainTitle,
+                            mainArtist = state.mainArtist,
+                            otherTracks = state.otherTracks
+                        )
+
+                        Spacer(modifier = Modifier.height(16.dp))
+
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Button(
+                                enabled = state.connected,
+                                onClick = onTogglePlayback
                             ) {
-                                Icon(
-                                    painter = painterResource(
-                                        id = if (state.isFavorited) {
-                                            R.drawable.favorite_filled
-                                        } else {
-                                            R.drawable.favorite
-                                        }
-                                    ),
-                                    contentDescription = if (state.isFavorited) {
-                                        stringResource(R.string.content_desc_liked)
-                                    } else {
-                                        stringResource(R.string.content_desc_like)
+                                Text(
+                                    text = when {
+                                        !state.connected -> stringResource(R.string.action_connecting)
+                                        state.userWantsPlaying -> stringResource(R.string.action_pause)
+                                        else -> stringResource(R.string.action_play)
                                     }
                                 )
                             }
 
-                            floatingBookmarkIds.forEach { id ->
-                                key(id) {
-                                    FloatingBookmarkIcon(onFinished = { onFloatingBookmarkFinished(id) })
+                            Box {
+                                IconButton(
+                                    enabled = chatConnected,
+                                    onClick = onLike
+                                ) {
+                                    Icon(
+                                        painter = painterResource(
+                                            id = if (state.isFavorited) {
+                                                R.drawable.favorite_filled
+                                            } else {
+                                                R.drawable.favorite
+                                            }
+                                        ),
+                                        contentDescription = if (state.isFavorited) {
+                                            stringResource(R.string.content_desc_liked)
+                                        } else {
+                                            stringResource(R.string.content_desc_like)
+                                        }
+                                    )
+                                }
+
+                                floatingBookmarkIds.forEach { id ->
+                                    key(id) {
+                                        FloatingBookmarkIcon(onFinished = { onFloatingBookmarkFinished(id) })
+                                    }
                                 }
                             }
                         }
-                    }
 
-                    if (state.statusMessage != null) {
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(text = state.statusMessage)
+                        if (state.statusMessage != null) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(text = state.statusMessage)
+                        }
                     }
                 }
             }
-        }
+        )
     }
 }
 
@@ -677,6 +751,12 @@ fun PlayerScreen(
         targetValue = if (keyboardVisible || sloganText.isBlank()) 0f else 0.35f,
         animationSpec = tween(durationMillis = 250),
         label = "sloganBackgroundAlpha"
+    )
+
+    val headerCollisionFraction by animateFloatAsState(
+        targetValue = if (keyboardVisible) 0f else 1f,
+        animationSpec = tween(durationMillis = 250),
+        label = "headerCollisionFraction"
     )
 
     val sloganAlpha = remember { Animatable(0f) }
@@ -756,9 +836,11 @@ fun PlayerScreen(
                 PlayerContent(
                     state = state,
                     chatConnected = chatState.connected,
+                    keyboardVisible = keyboardVisible,
                     sloganText = sloganText,
                     sloganAlpha = sloganAlpha,
                     sloganBackgroundAlphaProvider = { sloganBackgroundAlpha },
+                    headerCollisionFractionProvider = { headerCollisionFraction },
                     backgroundImage = backgroundImage,
                     backgroundImageAlpha = backgroundImageAlpha,
                     blurRadius = blurRadius,
@@ -806,9 +888,11 @@ fun PlayerScreen(
                 PlayerContent(
                     state = state,
                     chatConnected = chatState.connected,
+                    keyboardVisible = keyboardVisible,
                     sloganText = sloganText,
                     sloganAlpha = sloganAlpha,
                     sloganBackgroundAlphaProvider = { sloganBackgroundAlpha },
+                    headerCollisionFractionProvider = { headerCollisionFraction },
                     backgroundImage = backgroundImage,
                     backgroundImageAlpha = backgroundImageAlpha,
                     blurRadius = blurRadius,
@@ -904,6 +988,48 @@ private fun PlayerScreenWithCoverPreview() {
                 onSendChat = {},
                 onReconnectChat = {},
                 onToggleChatTts = {}
+            )
+        }
+    }
+}
+
+@Preview(showBackground = true, widthDp = 390, heightDp = 240)
+@Composable
+private fun PlayerContentKeyboardOpenPreview() {
+    val previewCover = remember {
+        createBitmap(64, 64).apply {
+            eraseColor(android.graphics.Color.rgb(72, 118, 102))
+        }
+    }
+    TSpigotRadioTheme {
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = MaterialTheme.colorScheme.background
+        ) {
+            PlayerContent(
+                state = PlayerUiState(
+                    connected = true,
+                    userWantsPlaying = true,
+                    mainTitle = "Put Everything Together (1972 Poland)",
+                    mainArtist = "PLUS",
+                    slogan = "only real music, broadcast live around the clock",
+                    coverArt = previewCover
+                ),
+                chatConnected = true,
+                keyboardVisible = true,
+                sloganText = "only real music, broadcast live around the clock",
+                sloganAlpha = remember { Animatable(1f) },
+                sloganBackgroundAlphaProvider = { 0f },
+                headerCollisionFractionProvider = { 0f },
+                backgroundImage = null,
+                backgroundImageAlpha = remember { Animatable(0f) },
+                blurRadius = 16.dp,
+                floatingBookmarkIds = emptyList(),
+                contentInsets = WindowInsets(0, 0, 0, 0),
+                onTogglePlayback = {},
+                onLike = {},
+                onCoverClick = {},
+                onFloatingBookmarkFinished = {}
             )
         }
     }

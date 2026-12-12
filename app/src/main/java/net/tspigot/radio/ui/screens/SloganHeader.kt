@@ -1,5 +1,7 @@
 package net.tspigot.radio.ui.screens
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -11,6 +13,9 @@ import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.geometry.CornerRadius
@@ -293,10 +298,20 @@ internal fun SloganWithFloatingNavButtons(
     sloganBackgroundAlphaProvider: () -> Float,
     blurRadius: Dp,
     modifier: Modifier = Modifier,
+    showButtons: Boolean = true,
     buttons: @Composable () -> Unit
 ) {
     val textMeasurer = rememberTextMeasurer()
     val textStyle = LocalTextStyle.current.merge(TextStyle(color = SloganTextColor))
+    val buttonsAlphaState = animateFloatAsState(
+        targetValue = if (showButtons) 1f else 0f,
+        animationSpec = tween(durationMillis = 200),
+        label = "navButtonsAlpha"
+    )
+    val composeButtons by remember(showButtons) {
+        derivedStateOf { showButtons || buttonsAlphaState.value > 0f }
+    }
+    val lastButtonsSize = remember { IntArray(2) }
 
     SubcomposeLayout(modifier = modifier.fillMaxWidth()) { constraints ->
         val outerTopPx = HeaderOuterTopPadding.roundToPx()
@@ -307,9 +322,23 @@ internal fun SloganWithFloatingNavButtons(
         val pillPadVPx = PillVerticalPadding.roundToPx()
 
         val buttonConstraints = constraints.copy(minWidth = 0, minHeight = 0)
-        val buttonPlaceables = subcompose("buttons", buttons).map { it.measure(buttonConstraints) }
-        val buttonsWidth = buttonPlaceables.maxOfOrNull { it.width } ?: 0
-        val buttonsHeight = buttonPlaceables.maxOfOrNull { it.height } ?: 0
+        val buttonPlaceables = if (composeButtons) {
+            subcompose("buttons") {
+                Box(modifier = Modifier.graphicsLayer { alpha = buttonsAlphaState.value }) {
+                    buttons()
+                }
+            }.map { it.measure(buttonConstraints) }
+        } else {
+            emptyList()
+        }
+        val measuredButtonsWidth = buttonPlaceables.maxOfOrNull { it.width } ?: 0
+        val measuredButtonsHeight = buttonPlaceables.maxOfOrNull { it.height } ?: 0
+        if (measuredButtonsWidth > 0 && measuredButtonsHeight > 0) {
+            lastButtonsSize[0] = measuredButtonsWidth
+            lastButtonsSize[1] = measuredButtonsHeight
+        }
+        val buttonsWidth = if (measuredButtonsWidth > 0) measuredButtonsWidth else lastButtonsSize[0]
+        val buttonsHeight = if (measuredButtonsHeight > 0) measuredButtonsHeight else lastButtonsSize[1]
 
         val maxWidth = constraints.maxWidth
         val sloganStartX = outerHorizontalPx + sloganInnerHorizontalPx
