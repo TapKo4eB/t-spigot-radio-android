@@ -713,7 +713,12 @@ private fun PlayerContent(
 
                         if (state.statusMessage != null) {
                             Spacer(modifier = Modifier.height(8.dp))
-                            Text(text = state.statusMessage)
+                            Text(
+                                text = state.statusMessage,
+                                style = MaterialTheme.typography.bodyMedium.copy(
+                                    fontFeatureSettings = "tnum"
+                                )
+                            )
                         }
                     }
                 }

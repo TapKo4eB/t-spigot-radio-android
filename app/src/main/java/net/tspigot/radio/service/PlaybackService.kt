@@ -4,6 +4,7 @@ import android.app.PendingIntent
 import android.content.Intent
 import android.content.SharedPreferences
 import android.os.Bundle
+import android.os.SystemClock
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -11,11 +12,21 @@ import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
+import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DataSource
+import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.TransferListener
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.LoadControl
+import androidx.media3.exoplayer.analytics.PlayerId
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.source.MediaSource
+import androidx.media3.exoplayer.source.TrackGroupArray
+import androidx.media3.exoplayer.trackselection.ExoTrackSelection
+import androidx.media3.exoplayer.upstream.Allocator
 import androidx.media3.session.CommandButton
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
@@ -23,16 +34,21 @@ import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionResult
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
-import net.tspigot.radio.AppSettings
-import net.tspigot.radio.R
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import net.tspigot.radio.AppSettings
+import net.tspigot.radio.R
 import net.tspigot.radio.AppConfig
 import net.tspigot.radio.data.ChatRepository
 import net.tspigot.radio.data.NowPlaying
@@ -54,6 +70,9 @@ class PlaybackService : MediaSessionService() {
     private lateinit var mediaSourceFactory: DefaultMediaSourceFactory
     private lateinit var initialItem: MediaItem
     private lateinit var widgetSync: Player.Listener
+    private val bufferTracker = BufferProgressTracker { progress ->
+        _bufferProgress.value = progress
+    }
 
     companion object {
         const val EXTRA_OTHER_TITLES = "net.tspigot.radio.extra.OTHER_TITLES"
@@ -64,6 +83,9 @@ class PlaybackService : MediaSessionService() {
         private const val ACTION_TOGGLE_TTS = "net.tspigot.radio.action.TOGGLE_TTS"
         internal val MAIN_TYPES = setOf("FULL_TRACK", "AMBIENCE", "BED", "COMMERCIAL", "BUMP")
         internal val OTHER_TYPES = setOf("VOICE", "ENV", "RHYTHM")
+
+        private val _bufferProgress = MutableStateFlow<BufferProgress?>(null)
+        val bufferProgress: StateFlow<BufferProgress?> = _bufferProgress.asStateFlow()
     }
 
     @OptIn(UnstableApi::class)
@@ -79,6 +101,7 @@ class PlaybackService : MediaSessionService() {
 
         val httpDataSourceFactory = DefaultHttpDataSource.Factory()
             .setUserAgent(AppConfig.userAgent)
+            .setTransferListener(bufferTracker.transferListener)
 
         mediaSourceFactory = DefaultMediaSourceFactory(this)
             .setDataSourceFactory(httpDataSourceFactory)
@@ -112,6 +135,10 @@ class PlaybackService : MediaSessionService() {
 
             private fun sync() {
                 val activePlayer = player ?: return
+                bufferTracker.onPlaybackStateChanged(
+                    playbackState = activePlayer.playbackState,
+                    playWhenReady = activePlayer.playWhenReady
+                )
                 val playing = activePlayer.playWhenReady && activePlayer.playbackState != Player.STATE_IDLE
                 ChatRepository.isPlaybackActive = playing
                 if (!playing) {
@@ -246,16 +273,33 @@ class PlaybackService : MediaSessionService() {
     }
 
     @OptIn(UnstableApi::class)
-    private fun buildLoadControl(): DefaultLoadControl {
+    private fun buildLoadControl(): LoadControl {
         val isLargeBuffer = AppSettings.getLargeBuffer(this)
-        return DefaultLoadControl.Builder()
+        val minBufferMs = if (isLargeBuffer) 30_000 else DefaultLoadControl.DEFAULT_MIN_BUFFER_MS
+        val maxBufferMs = if (isLargeBuffer) 120_000 else DefaultLoadControl.DEFAULT_MAX_BUFFER_MS
+        val bufferForPlaybackMs = if (isLargeBuffer) {
+            15_000
+        } else {
+            DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_MS
+        }
+        val bufferForPlaybackAfterRebufferMs = if (isLargeBuffer) {
+            15_000
+        } else {
+            DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS
+        }
+        bufferTracker.updateBufferThresholds(
+            initialBufferMs = bufferForPlaybackMs.toLong(),
+            rebufferMs = bufferForPlaybackAfterRebufferMs.toLong()
+        )
+        val delegate = DefaultLoadControl.Builder()
             .setBufferDurationsMs(
-                if (isLargeBuffer) 30_000 else DefaultLoadControl.DEFAULT_MIN_BUFFER_MS,
-                if (isLargeBuffer) 120_000 else DefaultLoadControl.DEFAULT_MAX_BUFFER_MS,
-                if (isLargeBuffer) 15_000 else DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_MS,
-                if (isLargeBuffer) 15_000 else DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS
+                minBufferMs,
+                maxBufferMs,
+                bufferForPlaybackMs,
+                bufferForPlaybackAfterRebufferMs
             )
             .build()
+        return bufferTracker.wrapLoadControl(delegate)
     }
 
     @OptIn(UnstableApi::class)
@@ -282,6 +326,7 @@ class PlaybackService : MediaSessionService() {
         val wasPlaying = oldPlayer.playbackState != Player.STATE_IDLE && wasPlayWhenReady
         val currentItem = oldPlayer.currentMediaItem ?: initialItem
 
+        bufferTracker.reset()
         val newPlayer = ExoPlayer.Builder(this)
             .setMediaSourceFactory(mediaSourceFactory)
             .setLoadControl(buildLoadControl())
@@ -319,6 +364,7 @@ class PlaybackService : MediaSessionService() {
                 .unregisterOnSharedPreferenceChangeListener(it)
         }
         prefsListener = null
+        bufferTracker.reset()
         ChatRepository.isPlaybackActive = false
         ChatRepository.stopTtsSpeech()
         ChatRepository.release(this)
@@ -339,6 +385,191 @@ class PlaybackService : MediaSessionService() {
         player = null
 
         super.onDestroy()
+    }
+}
+
+data class BufferProgress(
+    val bytesTransferred: Long,
+    val bufferedMs: Long,
+    val targetBufferMs: Long,
+)
+
+@OptIn(UnstableApi::class)
+internal class BufferProgressTracker(
+    private val clockMs: () -> Long = SystemClock::elapsedRealtime,
+    private val onProgressChanged: (BufferProgress?) -> Unit,
+) {
+    private val stateLock = Any()
+    private val isBuffering = AtomicBoolean(false)
+    private val bytesTransferred = AtomicLong(0L)
+    private val bufferedMs = AtomicLong(0L)
+    private val targetBufferMs = AtomicLong(DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_MS.toLong())
+    private val lastEmitMs = AtomicLong(0L)
+
+    @Volatile
+    private var initialBufferMs: Long = DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_MS.toLong()
+
+    @Volatile
+    private var rebufferMs: Long = DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS.toLong()
+
+    @Volatile
+    private var hadReachedReady: Boolean = false
+
+    val transferListener: TransferListener = object : TransferListener {
+        override fun onTransferInitializing(source: DataSource, dataSpec: DataSpec, isNetwork: Boolean) = Unit
+        override fun onTransferStart(source: DataSource, dataSpec: DataSpec, isNetwork: Boolean) = Unit
+        override fun onTransferEnd(source: DataSource, dataSpec: DataSpec, isNetwork: Boolean) = Unit
+
+        override fun onBytesTransferred(
+            source: DataSource,
+            dataSpec: DataSpec,
+            isNetwork: Boolean,
+            bytesTransferred: Int
+        ) {
+            if (bytesTransferred > 0) {
+                onBytesReceived(bytesTransferred.toLong())
+            }
+        }
+    }
+
+    fun updateBufferThresholds(initialBufferMs: Long, rebufferMs: Long) {
+        this.initialBufferMs = initialBufferMs.coerceAtLeast(1L)
+        this.rebufferMs = rebufferMs.coerceAtLeast(1L)
+    }
+
+    fun wrapLoadControl(delegate: LoadControl): LoadControl = object : LoadControl {
+        override fun onPrepared(playerId: PlayerId) = delegate.onPrepared(playerId)
+
+        override fun onTracksSelected(
+            parameters: LoadControl.Parameters,
+            trackGroups: TrackGroupArray,
+            trackSelections: Array<out ExoTrackSelection?>
+        ) = delegate.onTracksSelected(parameters, trackGroups, trackSelections)
+
+        override fun onStopped(playerId: PlayerId) = delegate.onStopped(playerId)
+
+        override fun onReleased(playerId: PlayerId) = delegate.onReleased(playerId)
+
+        override fun getAllocator(playerId: PlayerId): Allocator = delegate.getAllocator(playerId)
+
+        override fun getBackBufferDurationUs(playerId: PlayerId): Long =
+            delegate.getBackBufferDurationUs(playerId)
+
+        override fun retainBackBufferFromKeyframe(playerId: PlayerId): Boolean =
+            delegate.retainBackBufferFromKeyframe(playerId)
+
+        override fun shouldContinueLoading(parameters: LoadControl.Parameters): Boolean {
+            onLoadControlSample(
+                bufferedDurationUs = parameters.bufferedDurationUs,
+                rebuffering = null
+            )
+            return delegate.shouldContinueLoading(parameters)
+        }
+
+        override fun shouldContinuePreloading(
+            playerId: PlayerId,
+            timeline: Timeline,
+            mediaPeriodId: MediaSource.MediaPeriodId,
+            bufferedDurationUs: Long
+        ): Boolean = delegate.shouldContinuePreloading(
+            playerId,
+            timeline,
+            mediaPeriodId,
+            bufferedDurationUs
+        )
+
+        override fun shouldStartPlayback(parameters: LoadControl.Parameters): Boolean {
+            onLoadControlSample(
+                bufferedDurationUs = parameters.bufferedDurationUs,
+                rebuffering = parameters.rebuffering
+            )
+            return delegate.shouldStartPlayback(parameters)
+        }
+    }
+
+    fun onPlaybackStateChanged(playbackState: Int, playWhenReady: Boolean) {
+        synchronized(stateLock) {
+            when {
+                playWhenReady && playbackState == Player.STATE_BUFFERING -> {
+                    if (!isBuffering.get()) {
+                        bytesTransferred.set(0L)
+                        bufferedMs.set(0L)
+                        targetBufferMs.set(if (hadReachedReady) rebufferMs else initialBufferMs)
+                        isBuffering.set(true)
+                        emitLocked(force = true)
+                    }
+                }
+                playbackState == Player.STATE_READY -> {
+                    hadReachedReady = true
+                    if (isBuffering.getAndSet(false)) {
+                        onProgressChanged(null)
+                    }
+                }
+                playbackState == Player.STATE_IDLE || playbackState == Player.STATE_ENDED -> {
+                    hadReachedReady = false
+                    if (isBuffering.getAndSet(false)) {
+                        onProgressChanged(null)
+                    }
+                }
+                else -> {
+                    if (isBuffering.getAndSet(false)) {
+                        onProgressChanged(null)
+                    }
+                }
+            }
+        }
+    }
+
+    internal fun onBytesReceived(bytes: Long) {
+        if (!isBuffering.get()) return
+        bytesTransferred.addAndGet(bytes)
+        emitIfDue()
+    }
+
+    internal fun onLoadControlSample(bufferedDurationUs: Long, rebuffering: Boolean?) {
+        if (!isBuffering.get()) return
+        val ms = (bufferedDurationUs / 1_000L).coerceAtLeast(0L)
+        bufferedMs.set(ms)
+        if (rebuffering != null) {
+            targetBufferMs.set(if (rebuffering) rebufferMs else initialBufferMs)
+        }
+        emitIfDue()
+    }
+
+    fun reset() {
+        synchronized(stateLock) {
+            hadReachedReady = false
+            isBuffering.set(false)
+            bytesTransferred.set(0L)
+            bufferedMs.set(0L)
+            onProgressChanged(null)
+        }
+    }
+
+    private fun emitIfDue() {
+        val now = clockMs()
+        if ((now - lastEmitMs.get()) < EMIT_INTERVAL_MS) return
+        synchronized(stateLock) {
+            if (!isBuffering.get()) return
+            emitLocked(force = false)
+        }
+    }
+
+    private fun emitLocked(force: Boolean) {
+        val now = clockMs()
+        if (!force && (now - lastEmitMs.get()) < EMIT_INTERVAL_MS) return
+        lastEmitMs.set(now)
+        onProgressChanged(
+            BufferProgress(
+                bytesTransferred = bytesTransferred.get(),
+                bufferedMs = bufferedMs.get(),
+                targetBufferMs = targetBufferMs.get()
+            )
+        )
+    }
+
+    private companion object {
+        const val EMIT_INTERVAL_MS = 100L
     }
 }
 

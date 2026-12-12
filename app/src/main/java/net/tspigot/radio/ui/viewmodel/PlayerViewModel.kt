@@ -13,6 +13,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
+import java.util.Locale
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -28,6 +29,7 @@ import net.tspigot.radio.data.RadioApi
 import net.tspigot.radio.data.cover.SongCoverLog
 import net.tspigot.radio.data.cover.SongCoverQuery
 import net.tspigot.radio.data.cover.SongCoverRepository
+import net.tspigot.radio.service.BufferProgress
 import net.tspigot.radio.service.PlaybackService
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
@@ -57,12 +59,28 @@ internal data class PlayerStatusStrings(
     val playbackError: (String) -> String
 )
 
+internal fun formatByteCount(bytes: Long): String {
+    val safeBytes = bytes.coerceAtLeast(0L)
+    return when {
+        safeBytes < 1024L -> "$safeBytes B"
+        safeBytes < 1024L * 1024L -> "${safeBytes / 1024L} KB"
+        else -> String.format(Locale.US, "%.1f MB", safeBytes / (1024.0 * 1024.0))
+    }
+}
+
+internal fun formatBufferingStatus(baseLabel: String, progress: BufferProgress?): String {
+    if (progress == null || progress.targetBufferMs <= 0L) return baseLabel
+    val clampedBufferedMs = progress.bufferedMs.coerceIn(0L, progress.targetBufferMs)
+    return "$baseLabel [${formatByteCount(progress.bytesTransferred)} \u00B7 $clampedBufferedMs/${progress.targetBufferMs} ms]"
+}
+
 internal fun resolvePlayerStatusMessage(
     errorCodeName: String?,
     playWhenReady: Boolean,
     isPlaying: Boolean,
     hasNetwork: Boolean,
-    strings: PlayerStatusStrings
+    strings: PlayerStatusStrings,
+    bufferProgress: BufferProgress? = null
 ): String? {
     val wantsPlaying = errorCodeName == null && playWhenReady
     return when {
@@ -72,7 +90,7 @@ internal fun resolvePlayerStatusMessage(
             strings.noNetwork
         }
         wantsPlaying && !isPlaying -> if (hasNetwork) {
-            strings.buffering
+            formatBufferingStatus(strings.buffering, bufferProgress)
         } else {
             strings.noNetwork
         }
@@ -182,6 +200,15 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 }
             }
         }, ContextCompat.getMainExecutor(application))
+        viewModelScope.launch {
+            PlaybackService.bufferProgress.collect { progress ->
+                if (!cleared) {
+                    controller?.let { activeController ->
+                        updateBufferingStatus(activeController, progress)
+                    }
+                }
+            }
+        }
     }
 
     fun startRefreshing() {
@@ -285,11 +312,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             playWhenReady = player.playWhenReady,
             isPlaying = player.isPlaying,
             hasNetwork = hasNetwork,
-            strings = PlayerStatusStrings(
-                buffering = app.getString(R.string.status_buffering),
-                noNetwork = app.getString(R.string.status_no_network),
-                playbackError = { code -> app.getString(R.string.status_playback_error, code) }
-            )
+            strings = buildStatusStrings(app),
+            bufferProgress = PlaybackService.bufferProgress.value
         )
 
         _uiState.update {
@@ -314,6 +338,34 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             hasNetwork = hasNetwork
         )
     }
+
+    private fun updateBufferingStatus(player: Player, progress: BufferProgress?) {
+        val app = getApplication<Application>()
+        val error = player.playerError
+        val wantsPlaying = error == null && player.playWhenReady
+        val hasNetwork = if (error != null || (wantsPlaying && !player.isPlaying)) {
+            hasInternetConnection()
+        } else {
+            true
+        }
+        val status = resolvePlayerStatusMessage(
+            errorCodeName = error?.errorCodeName,
+            playWhenReady = player.playWhenReady,
+            isPlaying = player.isPlaying,
+            hasNetwork = hasNetwork,
+            strings = buildStatusStrings(app),
+            bufferProgress = progress
+        )
+        _uiState.update { current ->
+            if (current.statusMessage == status) current else current.copy(statusMessage = status)
+        }
+    }
+
+    private fun buildStatusStrings(app: Application) = PlayerStatusStrings(
+        buffering = app.getString(R.string.status_buffering),
+        noNetwork = app.getString(R.string.status_no_network),
+        playbackError = { code -> app.getString(R.string.status_playback_error, code) }
+    )
 
     private fun requestCoverArtIfNeeded(
         title: String,
