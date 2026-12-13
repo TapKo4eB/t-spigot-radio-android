@@ -1,14 +1,19 @@
 package net.tspigot.radio.ui.viewmodel
 
 import android.app.Application
+import android.content.Context
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import net.tspigot.radio.AppSettings
 import net.tspigot.radio.data.ChatRepository
 import net.tspigot.radio.data.cover.CoverProviderPreference
 import net.tspigot.radio.data.cover.SongCoverRepository
+import net.tspigot.radio.update.UpdateRepository
+import net.tspigot.radio.update.UpdateState
 
 data class CoverProviderOption(
     val id: String,
@@ -21,13 +26,21 @@ data class SettingsUiState(
     val bookmarkOnLike: Boolean = true,
     val largeBuffer: Boolean = false,
     val coverProviders: List<CoverProviderOption> = emptyList(),
+    val updateState: UpdateState = UpdateState(),
 )
 
 class SettingsViewModel(application: Application) : AndroidViewModel(application) {
     private val _uiState = MutableStateFlow(SettingsUiState())
     val uiState = _uiState.asStateFlow()
 
-    init { refresh() }
+    init {
+        refresh()
+        viewModelScope.launch {
+            UpdateRepository.state.collect { updateState ->
+                _uiState.update { it.copy(updateState = updateState) }
+            }
+        }
+    }
 
     fun refresh() {
         val app = getApplication<Application>()
@@ -45,6 +58,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
             bookmarkOnLike = AppSettings.getBookmarkOnLike(app),
             largeBuffer = AppSettings.getLargeBuffer(app),
             coverProviders = coverOptions,
+            updateState = UpdateRepository.state.value,
         )
     }
 
@@ -72,5 +86,13 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         AppSettings.setCoverProviderPreferences(getApplication(), prefs)
         SongCoverRepository.default.applyPreferences(prefs)
         _uiState.update { it.copy(coverProviders = options) }
+    }
+
+    fun checkForUpdates() {
+        UpdateRepository.checkForUpdates(getApplication(), manual = true)
+    }
+
+    fun downloadOrInstallUpdate(context: Context) {
+        UpdateRepository.downloadOrInstallUpdate(context)
     }
 }

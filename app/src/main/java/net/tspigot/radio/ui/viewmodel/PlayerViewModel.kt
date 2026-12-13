@@ -31,6 +31,7 @@ import net.tspigot.radio.data.cover.SongCoverQuery
 import net.tspigot.radio.data.cover.SongCoverRepository
 import net.tspigot.radio.service.BufferProgress
 import net.tspigot.radio.service.PlaybackService
+import net.tspigot.radio.update.UpdateRepository
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeMark
@@ -50,7 +51,8 @@ data class PlayerUiState(
     val slogan: String = "",
     val backgroundImage: Bitmap? = null,
     val coverArt: Bitmap? = null,
-    val isFavorited: Boolean = false
+    val isFavorited: Boolean = false,
+    val isUpdateAvailable: Boolean = false
 )
 
 internal data class PlayerStatusStrings(
@@ -209,10 +211,18 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 }
             }
         }
+        viewModelScope.launch {
+            UpdateRepository.state.collect { updateState ->
+                if (!cleared) {
+                    _uiState.update { it.copy(isUpdateAvailable = updateState.isUpdateAvailable) }
+                }
+            }
+        }
     }
 
     fun startRefreshing() {
         syncCoverProviderPreferences(refreshCurrentCover = true)
+        UpdateRepository.checkForUpdates(getApplication(), manual = false)
         if (pollingJob?.isActive == true) return
         pollingJob = viewModelScope.launch {
             launch { BookmarkStore.loadBookmarks(getApplication()) }

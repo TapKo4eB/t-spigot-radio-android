@@ -42,6 +42,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -106,6 +107,7 @@ import net.tspigot.radio.ui.activities.BookmarksActivity
 import net.tspigot.radio.ui.activities.HistoryActivity
 import net.tspigot.radio.R
 import net.tspigot.radio.ui.theme.TSpigotRadioTheme
+import net.tspigot.radio.ui.theme.UpdateGreen
 import net.tspigot.radio.ui.viewmodel.PlayerUiState
 import net.tspigot.radio.ui.viewmodel.ChatUiState
 import net.tspigot.radio.util.SongColors
@@ -500,6 +502,7 @@ private fun BoxScope.FloatingBookmarkIcon(onFinished: () -> Unit) {
 @Composable
 private fun PlayerNavButtons(
     context: Context,
+    hasUpdateAvailable: Boolean = false,
     enabled: Boolean = true,
 ) {
     Row {
@@ -509,10 +512,38 @@ private fun PlayerNavButtons(
                 context.startActivity(Intent(context, SettingsActivity::class.java))
             }
         ) {
-            Icon(
-                painter = painterResource(id = R.drawable.settings),
-                contentDescription = stringResource(R.string.title_settings)
-            )
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    painter = painterResource(id = R.drawable.settings),
+                    contentDescription = stringResource(
+                        if (hasUpdateAvailable) {
+                            R.string.content_desc_settings_update_available
+                        } else {
+                            R.string.title_settings
+                        }
+                    )
+                )
+                if (hasUpdateAvailable) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .offset(x = 4.dp, y = 4.dp)
+                            .size(14.dp)
+                            .background(
+                                color = MaterialTheme.colorScheme.background,
+                                shape = CircleShape
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.arrow_circle_down),
+                            contentDescription = null,
+                            tint = UpdateGreen,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
+                }
+            }
         }
 
         IconButton(
@@ -633,7 +664,11 @@ private fun PlayerContent(
                     blurRadius = blurRadius,
                     showButtons = !keyboardVisible
                 ) {
-                    PlayerNavButtons(context = context, enabled = !keyboardVisible)
+                    PlayerNavButtons(
+                        context = context,
+                        hasUpdateAvailable = state.isUpdateAvailable,
+                        enabled = !keyboardVisible
+                    )
                 }
             },
             body = {
@@ -984,7 +1019,8 @@ private fun PlayerScreenWithCoverPreview() {
                     mainTitle = "Put Everything Together (1972 Poland)",
                     mainArtist = "PLUS",
                     slogan = "only real music, broadcast live",
-                    coverArt = previewCover
+                    coverArt = previewCover,
+                    isUpdateAvailable = true
                 ),
                 chatState = ChatUiState(connected = true),
                 onTogglePlayback = {},

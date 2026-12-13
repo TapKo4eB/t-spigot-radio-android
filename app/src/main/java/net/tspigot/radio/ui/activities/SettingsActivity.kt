@@ -1,13 +1,16 @@
 package net.tspigot.radio.ui.activities
 
+import android.Manifest
 import android.content.Intent
 import android.graphics.Color
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -29,6 +32,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -71,12 +75,24 @@ import net.tspigot.radio.data.cover.SongCoverRepository
 import net.tspigot.radio.data.cover.moveItemByDelta
 import net.tspigot.radio.data.cover.reorderByDefaultIds
 import net.tspigot.radio.ui.theme.TSpigotRadioTheme
+import net.tspigot.radio.ui.theme.UpdateGreen
 import net.tspigot.radio.ui.viewmodel.CoverProviderOption
 import net.tspigot.radio.ui.viewmodel.SettingsUiState
 import net.tspigot.radio.ui.viewmodel.SettingsViewModel
+import net.tspigot.radio.update.ReleaseInfo
+import net.tspigot.radio.update.UpdateCheckStatus
+import net.tspigot.radio.update.UpdateDownloadStatus
+import net.tspigot.radio.update.UpdateNotifier
+import net.tspigot.radio.update.UpdateState
 
 class SettingsActivity : ComponentActivity() {
     private val viewModel: SettingsViewModel by viewModels()
+
+    private val notificationPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) {
+        viewModel.downloadOrInstallUpdate(this)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -93,6 +109,8 @@ class SettingsActivity : ComponentActivity() {
                     onSetBookmarkOnLike = viewModel::setBookmarkOnLike,
                     onSetLargeBuffer = viewModel::setLargeBuffer,
                     onSetCoverProviders = viewModel::setCoverProviders,
+                    onCheckForUpdates = viewModel::checkForUpdates,
+                    onDownloadOrInstallUpdate = { handleUpdateDownloadClick(state.updateState) },
                     onBack = { finish() }
                 )
             }
@@ -102,6 +120,18 @@ class SettingsActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         viewModel.refresh()
+    }
+
+    private fun handleUpdateDownloadClick(updateState: UpdateState) {
+        val ready = updateState.downloadStatus is UpdateDownloadStatus.ReadyToInstall
+        if (!ready &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            !UpdateNotifier.hasNotificationPermission(this)
+        ) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            return
+        }
+        viewModel.downloadOrInstallUpdate(this)
     }
 }
 
@@ -113,6 +143,8 @@ private fun SettingsScreen(
     onSetBookmarkOnLike: (Boolean) -> Unit,
     onSetLargeBuffer: (Boolean) -> Unit,
     onSetCoverProviders: (List<CoverProviderOption>) -> Unit,
+    onCheckForUpdates: () -> Unit,
+    onDownloadOrInstallUpdate: () -> Unit,
     onBack: () -> Unit,
     versionName: String = BuildConfig.VERSION_NAME
 ) {
@@ -214,6 +246,15 @@ private fun SettingsScreen(
                             context.startActivity(Intent(Settings.ACTION_SETTINGS))
                         }
                     }
+                )
+            }
+
+            item { SettingsGroupHeader(stringResource(R.string.settings_group_updates)) }
+            item {
+                UpdateSettingsItem(
+                    updateState = state.updateState,
+                    onCheckForUpdates = onCheckForUpdates,
+                    onDownloadOrInstallUpdate = onDownloadOrInstallUpdate
                 )
             }
 
@@ -499,6 +540,92 @@ private fun SettingsAboutBox(versionName: String) {
     }
 }
 
+@Composable
+private fun UpdateSettingsItem(
+    updateState: UpdateState,
+    onCheckForUpdates: () -> Unit,
+    onDownloadOrInstallUpdate: () -> Unit,
+) {
+    val release = updateState.availableRelease
+    if (release != null) {
+        val downloadStatus = updateState.downloadStatus
+        val isDownloading = downloadStatus is UpdateDownloadStatus.Downloading
+        val subtitle = when (downloadStatus) {
+            is UpdateDownloadStatus.Downloading -> {
+                val percent = downloadStatus.progressPercent
+                if (percent != null) {
+                    stringResource(R.string.settings_update_downloading_percent, percent)
+                } else {
+                    stringResource(R.string.settings_update_downloading)
+                }
+            }
+            is UpdateDownloadStatus.ReadyToInstall ->
+                stringResource(R.string.settings_update_ready_to_install, release.version)
+            is UpdateDownloadStatus.Failed ->
+                stringResource(R.string.settings_update_download_failed)
+            UpdateDownloadStatus.Idle -> {
+                if (release.formattedDate.isNotBlank()) {
+                    stringResource(
+                        R.string.settings_update_available_subtitle,
+                        release.version,
+                        release.formattedDate
+                    )
+                } else {
+                    stringResource(R.string.settings_update_available_subtitle_no_date, release.version)
+                }
+            }
+        }
+
+        ListItem(
+            headlineContent = { Text(stringResource(R.string.settings_update_available)) },
+            supportingContent = { Text(subtitle) },
+            trailingContent = {
+                if (isDownloading) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(20.dp),
+                        strokeWidth = 2.dp
+                    )
+                } else {
+                    Icon(
+                        painter = painterResource(id = R.drawable.arrow_circle_down),
+                        contentDescription = stringResource(R.string.content_desc_update_available),
+                        tint = UpdateGreen
+                    )
+                }
+            },
+            modifier = Modifier.clickable(enabled = !isDownloading) {
+                onDownloadOrInstallUpdate()
+            }
+        )
+    } else {
+        val isChecking = updateState.checkStatus is UpdateCheckStatus.Checking
+        val subtitle: String? = when (updateState.checkStatus) {
+            UpdateCheckStatus.Checking -> stringResource(R.string.settings_checking_for_updates)
+            UpdateCheckStatus.UpToDate -> stringResource(R.string.settings_up_to_date)
+            UpdateCheckStatus.Error -> stringResource(R.string.settings_update_check_failed)
+            UpdateCheckStatus.Idle, is UpdateCheckStatus.Available -> null
+        }
+
+        ListItem(
+            headlineContent = { Text(stringResource(R.string.settings_check_for_updates)) },
+            supportingContent = subtitle?.let { text -> { Text(text) } },
+            trailingContent = if (isChecking) {
+                {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(20.dp),
+                        strokeWidth = 2.dp
+                    )
+                }
+            } else {
+                null
+            },
+            modifier = Modifier.clickable(enabled = !isChecking) {
+                onCheckForUpdates()
+            }
+        )
+    }
+}
+
 @Preview(showBackground = true)
 @Composable
 private fun SettingsScreenPreview() {
@@ -518,6 +645,48 @@ private fun SettingsScreenPreview() {
             onSetBookmarkOnLike = {},
             onSetLargeBuffer = {},
             onSetCoverProviders = {},
+            onCheckForUpdates = {},
+            onDownloadOrInstallUpdate = {},
+            onBack = {},
+            versionName = "0.0.15"
+        )
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun SettingsScreenUpdateAvailablePreview() {
+    TSpigotRadioTheme {
+        SettingsScreen(
+            state = SettingsUiState(
+                chatName = "Listener",
+                bookmarkOnLike = true,
+                largeBuffer = false,
+                coverProviders = listOf(
+                    CoverProviderOption("itunes", "iTunes", enabled = true),
+                    CoverProviderOption("musicbrainz", "MusicBrainz", enabled = true),
+                    CoverProviderOption("deezer", "Deezer", enabled = true)
+                ),
+                updateState = UpdateState(
+                    checkStatus = UpdateCheckStatus.Available(
+                        ReleaseInfo(
+                            version = "0.0.16",
+                            tagName = "v0.0.16",
+                            publishedAtIso = "2026-12-13T15:00:00Z",
+                            formattedDate = "Dec 13, 2026",
+                            apkUrl = "https://github.com/TapKo4eB/t-spigot-radio-android/releases/download/v0.0.16/tspigotradio-v0.0.16.apk",
+                            apkFileName = "tspigotradio-v0.0.16.apk",
+                            apkSizeBytes = 5_242_880L
+                        )
+                    )
+                )
+            ),
+            onSetChatName = {},
+            onSetBookmarkOnLike = {},
+            onSetLargeBuffer = {},
+            onSetCoverProviders = {},
+            onCheckForUpdates = {},
+            onDownloadOrInstallUpdate = {},
             onBack = {},
             versionName = "0.0.15"
         )
