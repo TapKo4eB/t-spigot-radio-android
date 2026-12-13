@@ -13,8 +13,10 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -56,6 +58,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color as ComposeColor
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
@@ -643,11 +648,13 @@ private fun SettingsGroupHeader(title: String) {
 }
 
 private const val GRIEFSOFT_URL = "https://griefsoft.org"
-private const val GITHUB_URL = "https://github.com/TapKo4eB/t-spigot-radio-android"
+private const val GITHUB_URL = "https://github.com/lfwb/t-spigot-radio-android"
+private val AboutBackgroundTint = ComposeColor(0xFF363C47)
+private val AboutForeground = ComposeColor(0xFF87868F)
 
 @Composable
 private fun SettingsAboutBox(versionName: String) {
-    val footerColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
+    val footerColor = AboutForeground
     val baseStyle = MaterialTheme.typography.bodyMedium
     val footerStyle = baseStyle.copy(
         fontSize = baseStyle.fontSize * 1.25,
@@ -658,73 +665,84 @@ private fun SettingsAboutBox(versionName: String) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 16.dp, bottom = 24.dp),
+            .padding(top = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         HorizontalDivider()
-        Spacer(modifier = Modifier.height(20.dp))
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(3.dp)
+        Box(
+            modifier = Modifier.fillMaxWidth(),
+            contentAlignment = Alignment.Center
         ) {
-            Text(
-                text = stringResource(R.string.settings_about_app),
-                style = footerStyle,
-                color = footerColor,
-                textAlign = TextAlign.Center
+            Image(
+                painter = painterResource(id = R.drawable.about_background),
+                contentDescription = null,
+                contentScale = ContentScale.Fit,
+                colorFilter = ColorFilter.tint(AboutBackgroundTint),
+                modifier = Modifier.matchParentSize()
             )
-            Text(
-                text = buildAnnotatedString {
-                    append(stringResource(R.string.settings_about_brought_by))
-                    append(" ")
-                    withLink(
-                        LinkAnnotation.Url(
-                            url = GRIEFSOFT_URL,
-                            styles = TextLinkStyles(
-                                style = SpanStyle(
-                                    fontWeight = FontWeight.Bold,
-                                    textDecoration = TextDecoration.Underline
-                                )
-                            ),
-                            linkInteractionListener = {
-                                try {
-                                    uriHandler.openUri(GRIEFSOFT_URL)
-                                } catch (_: Exception) {
-                                }
-                            }
-                        )
-                    ) {
-                        append(stringResource(R.string.settings_about_author))
-                    }
-                },
-                style = footerStyle,
-                color = footerColor,
-                textAlign = TextAlign.Center
-            )
-            Text(
-                text = stringResource(R.string.settings_about_version, versionName),
-                style = footerStyle,
-                color = footerColor,
-                textAlign = TextAlign.Center
-            )
-            Spacer(modifier = Modifier.height(6.dp))
-            IconButton(
-                onClick = {
-                    try {
-                        uriHandler.openUri(GITHUB_URL)
-                    } catch (_: Exception) {
-                    }
-                }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 16.dp, top = 20.dp, end = 16.dp, bottom = 24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
-                Icon(
-                    painter = painterResource(id = R.drawable.github),
-                    contentDescription = stringResource(R.string.content_desc_open_github),
-                    tint = footerColor,
-                    modifier = Modifier.size(24.dp)
+                Text(
+                    text = stringResource(R.string.settings_about_app),
+                    style = footerStyle,
+                    color = footerColor,
+                    textAlign = TextAlign.Center
                 )
+                Text(
+                    text = buildAnnotatedString {
+                        append(stringResource(R.string.settings_about_brought_by))
+                        append(" ")
+                        withLink(
+                            LinkAnnotation.Url(
+                                url = GRIEFSOFT_URL,
+                                styles = TextLinkStyles(
+                                    style = SpanStyle(
+                                        fontWeight = FontWeight.Bold,
+                                        textDecoration = TextDecoration.Underline
+                                    )
+                                ),
+                                linkInteractionListener = {
+                                    try {
+                                        uriHandler.openUri(GRIEFSOFT_URL)
+                                    } catch (_: Exception) {
+                                    }
+                                }
+                            )
+                        ) {
+                            append(stringResource(R.string.settings_about_author))
+                        }
+                    },
+                    style = footerStyle,
+                    color = footerColor,
+                    textAlign = TextAlign.Center
+                )
+                Text(
+                    text = stringResource(R.string.settings_about_version, versionName),
+                    style = footerStyle,
+                    color = footerColor,
+                    textAlign = TextAlign.Center
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                IconButton(
+                    onClick = {
+                        try {
+                            uriHandler.openUri(GITHUB_URL)
+                        } catch (_: Exception) {
+                        }
+                    }
+                ) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.github),
+                        contentDescription = stringResource(R.string.content_desc_open_github),
+                        tint = footerColor,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
             }
         }
     }
@@ -951,6 +969,16 @@ private fun CoverProvidersDialogPreview() {
                     onSave = {}
                 )
             }
+        }
+    }
+}
+
+@Preview(showBackground = true, widthDp = 412)
+@Composable
+private fun SettingsAboutBoxPreview() {
+    TSpigotRadioTheme {
+        Surface {
+            SettingsAboutBox(versionName = "0.0.15")
         }
     }
 }
