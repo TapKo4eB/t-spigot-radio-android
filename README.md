@@ -9,10 +9,10 @@ of course its just a single internet radiostation, but who cares?
 - Live audio streaming with background Media3 playback controls and home screen widget
 - Built-in live WebSocket chat with optional Text-to-Speech
 - Track history, song bookmarks, and configurable cover art providers
-- Optional custom radio stream and chat URLs
+- Optional custom radio stream and chat URLs, so *technically* you are not limited to single station
 
 ## Download
-Download signed release APKs from [GitHub Releases](https://github.com/TapKo4eB/t-spigot-radio-android/releases):
+Download signed release APKs from [GitHub Releases](https://github.com/lfwb/t-spigot-radio-android/releases):
 - `tspigotradio-v*.apk` — standard GitHub build (includes in-app update checker)
 - `tspigotradio-fdroid-v*.apk` — F-Droid flavor (no in-app self-updater)
 
@@ -26,7 +26,7 @@ Requires JDK 21 and the Android SDK (`ANDROID_HOME` or `local.properties`).
 # Build GitHub flavor release APK
 ./gradlew assembleGithubRelease
 
-# Run unit tests and lint
+# Run unit tests and lint and whatever
 ./gradlew testGithubDebugUnitTest testFdroidDebugUnitTest lintGithubDebug lintFdroidDebug
 ```
 
