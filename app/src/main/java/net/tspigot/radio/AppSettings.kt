@@ -7,9 +7,13 @@ import net.tspigot.radio.data.cover.SongCoverRepository
 import net.tspigot.radio.data.cover.parseCoverProviderPreferences
 import net.tspigot.radio.data.cover.reconcileCoverProviderPreferences
 import net.tspigot.radio.data.cover.serializeCoverProviderPreferences
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 object AppSettings {
     internal const val PREFS = "settings"
+    const val DEFAULT_RADIO_URL = "https://radio.tspigot.net/radio/radio.mp3"
+    const val DEFAULT_CHAT_URL = "wss://radio.tspigot.net/chat"
+
     private const val KEY_CHAT_NAME = "chat_name"
     private const val KEY_BOOKMARK_ON_LIKE = "bookmark_on_like"
     private const val KEY_TTS_ENABLED = "tts_enabled"
@@ -17,6 +21,9 @@ object AppSettings {
     private const val KEY_EXPLICIT_NAME_CHANGE_PENDING = "explicit_name_change_pending"
     private const val KEY_NOTIFICATION_PERMISSION_ASKED = "notification_permission_asked"
     internal const val KEY_COVER_PROVIDER_PREFS = "cover_provider_prefs"
+    internal const val KEY_CUSTOM_URLS_ENABLED = "custom_urls_enabled"
+    internal const val KEY_CUSTOM_RADIO_URL = "custom_radio_url"
+    internal const val KEY_CUSTOM_CHAT_URL = "custom_chat_url"
 
     fun getChatName(context: Context): String =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -102,5 +109,101 @@ object AppSettings {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit {
             putString(KEY_COVER_PROVIDER_PREFS, serializeCoverProviderPreferences(preferences))
         }
+    }
+
+    fun getCustomUrlsEnabled(context: Context): Boolean =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getBoolean(KEY_CUSTOM_URLS_ENABLED, false)
+
+    fun setCustomUrlsEnabled(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit { putBoolean(KEY_CUSTOM_URLS_ENABLED, enabled) }
+    }
+
+    fun getCustomRadioUrl(context: Context): String =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(KEY_CUSTOM_RADIO_URL, "") ?: ""
+
+    fun setCustomRadioUrl(context: Context, url: String) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit { putString(KEY_CUSTOM_RADIO_URL, url.trim()) }
+    }
+
+    fun getCustomChatUrl(context: Context): String =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(KEY_CUSTOM_CHAT_URL, "") ?: ""
+
+    fun setCustomChatUrl(context: Context, url: String) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit { putString(KEY_CUSTOM_CHAT_URL, url.trim()) }
+    }
+
+    fun isUsingCustomRadioUrl(context: Context): Boolean =
+        resolveIsUsingCustomRadioUrl(
+            customUrlsEnabled = getCustomUrlsEnabled(context),
+            customRadioUrl = getCustomRadioUrl(context),
+        )
+
+    fun getEffectiveRadioUrl(context: Context): String =
+        resolveEffectiveRadioUrl(
+            customUrlsEnabled = getCustomUrlsEnabled(context),
+            customRadioUrl = getCustomRadioUrl(context),
+        )
+
+    fun getEffectiveChatUrl(context: Context): String =
+        resolveEffectiveChatUrl(
+            customUrlsEnabled = getCustomUrlsEnabled(context),
+            customChatUrl = getCustomChatUrl(context),
+        )
+
+    fun isValidRadioUrl(url: String): Boolean {
+        val trimmed = url.trim()
+        if (trimmed.isEmpty()) return true
+        val hasHttpScheme = trimmed.startsWith("http://", ignoreCase = true) ||
+            trimmed.startsWith("https://", ignoreCase = true)
+        return hasHttpScheme && trimmed.toHttpUrlOrNull() != null
+    }
+
+    fun isValidChatUrl(url: String): Boolean {
+        val trimmed = url.trim()
+        if (trimmed.isEmpty()) return true
+        val httpEquivalent = when {
+            trimmed.startsWith("wss://", ignoreCase = true) -> "https://" + trimmed.substring(6)
+            trimmed.startsWith("ws://", ignoreCase = true) -> "http://" + trimmed.substring(5)
+            else -> return false
+        }
+        return httpEquivalent.toHttpUrlOrNull() != null
+    }
+}
+
+internal fun resolveIsUsingCustomRadioUrl(
+    customUrlsEnabled: Boolean,
+    customRadioUrl: String,
+): Boolean {
+    val trimmed = customRadioUrl.trim()
+    return customUrlsEnabled && trimmed.isNotEmpty() && AppSettings.isValidRadioUrl(trimmed)
+}
+
+internal fun resolveEffectiveRadioUrl(
+    customUrlsEnabled: Boolean,
+    customRadioUrl: String,
+): String {
+    val trimmed = customRadioUrl.trim()
+    return if (resolveIsUsingCustomRadioUrl(customUrlsEnabled, trimmed)) {
+        trimmed
+    } else {
+        AppSettings.DEFAULT_RADIO_URL
+    }
+}
+
+internal fun resolveEffectiveChatUrl(
+    customUrlsEnabled: Boolean,
+    customChatUrl: String,
+): String {
+    val trimmed = customChatUrl.trim()
+    return if (customUrlsEnabled && trimmed.isNotEmpty() && AppSettings.isValidChatUrl(trimmed)) {
+        trimmed
+    } else {
+        AppSettings.DEFAULT_CHAT_URL
     }
 }

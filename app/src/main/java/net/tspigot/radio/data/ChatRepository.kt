@@ -47,6 +47,7 @@ internal interface ChatTtsSpeaker {
 internal interface ChatEnvironment {
     fun getChatName(): String
     fun setChatName(name: String)
+    fun getChatUrl(): String
     fun getExplicitNameChangePending(): Boolean
     fun setExplicitNameChangePending(pending: Boolean)
     fun getTtsEnabled(): Boolean
@@ -61,7 +62,7 @@ internal interface ChatEnvironment {
 
 internal class ChatController(
     private val scope: CoroutineScope,
-    private val connectSocket: (ChatSocketListener) -> ChatSocket,
+    private val connectSocket: (String, ChatSocketListener) -> ChatSocket,
     private val delayMillis: suspend (Long) -> Unit = { delay(it) },
     mergeDispatcher: CoroutineDispatcher = Dispatchers.Default
 ) {
@@ -80,6 +81,7 @@ internal class ChatController(
     val isTtsEnabled: StateFlow<Boolean> = _isTtsEnabled.asStateFlow()
 
     private var socket: ChatSocket? = null
+    private var activeChatUrl: String? = null
     private var sentNameOnSocket: String? = null
     private var reconnectJob: Job? = null
     private var consumerJob: Job? = null
@@ -135,6 +137,7 @@ internal class ChatController(
         reconnectJob = null
         socket?.close(1000, "service stop")
         socket = null
+        activeChatUrl = null
         sentNameOnSocket = null
         _connected.value = false
         ttsSpeaker?.shutdown()
@@ -169,9 +172,21 @@ internal class ChatController(
         }
     }
 
+    fun onChatUrlChanged() {
+        if (!isStarted) return
+        val env = currentEnv ?: return
+        val newUrl = env.getChatUrl()
+        if (newUrl != activeChatUrl) {
+            store.reset()
+            reconnect()
+        }
+    }
+
     fun reconnect() {
         if (!isStarted) return
         val env = currentEnv ?: return
+        val url = env.getChatUrl()
+        activeChatUrl = url
         reconnectJob?.cancel()
         reconnectJob = null
         val currentGeneration = ++generation
@@ -226,7 +241,12 @@ internal class ChatController(
             }
         }
 
-        socket = connectSocket(listener)
+        socket = try {
+            connectSocket(url, listener)
+        } catch (e: IllegalArgumentException) {
+            env.logWarn("Invalid chat WebSocket URL: ${e.message}")
+            null
+        }
     }
 
     private fun connectionLost() {
@@ -315,6 +335,7 @@ private class AndroidChatEnvironment(context: Context) : ChatEnvironment {
 
     override fun getChatName(): String = AppSettings.getChatName(appContext)
     override fun setChatName(name: String) = AppSettings.setChatName(appContext, name)
+    override fun getChatUrl(): String = AppSettings.getEffectiveChatUrl(appContext)
     override fun getExplicitNameChangePending(): Boolean =
         AppSettings.getExplicitNameChangePending(appContext)
     override fun setExplicitNameChangePending(pending: Boolean) =
@@ -352,7 +373,7 @@ object ChatRepository {
 
     private val controller = ChatController(
         scope = scope,
-        connectSocket = { listener ->
+        connectSocket = { url, listener ->
             val okHttpListener = object : WebSocketListener() {
                 override fun onOpen(webSocket: WebSocket, response: Response) = listener.onOpen()
                 override fun onMessage(webSocket: WebSocket, text: String) = listener.onMessage(text)
@@ -363,7 +384,7 @@ object ChatRepository {
                 override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) =
                     listener.onFailure(t.cause, t.message)
             }
-            val ws = ChatSocketClient.connect(okHttpListener)
+            val ws = ChatSocketClient.connect(url, okHttpListener)
             object : ChatSocket {
                 override fun send(text: String): Boolean = ws.send(text)
                 override fun close(code: Int, reason: String?): Boolean = ws.close(code, reason)
@@ -406,6 +427,8 @@ object ChatRepository {
     fun stopTtsSpeech() = controller.stopTtsSpeech()
 
     fun onChatNameCleared() = controller.onChatNameCleared()
+
+    fun onChatUrlChanged() = controller.onChatUrlChanged()
 
     fun reconnect() = controller.reconnect()
 

@@ -24,6 +24,9 @@ class SettingsViewModelTest {
         AppSettings.setBookmarkOnLike(app, true)
         AppSettings.setLargeBuffer(app, false)
         AppSettings.setCoverProviderPreferences(app, emptyList())
+        AppSettings.setCustomUrlsEnabled(app, false)
+        AppSettings.setCustomRadioUrl(app, "")
+        AppSettings.setCustomChatUrl(app, "")
     }
 
     @Test
@@ -33,6 +36,9 @@ class SettingsViewModelTest {
         assertEquals("", viewModel.uiState.value.chatName)
         assertTrue(viewModel.uiState.value.bookmarkOnLike)
         assertFalse(viewModel.uiState.value.largeBuffer)
+        assertFalse(viewModel.uiState.value.customUrlsEnabled)
+        assertEquals("", viewModel.uiState.value.customRadioUrl)
+        assertEquals("", viewModel.uiState.value.customChatUrl)
         assertEquals(
             listOf("itunes", "musicbrainz", "deezer"),
             viewModel.uiState.value.coverProviders.map { it.id }
@@ -65,5 +71,23 @@ class SettingsViewModelTest {
             ),
             AppSettings.getCoverProviderPreferences(app)
         )
+
+        viewModel.setCustomUrlsEnabled(true)
+        assertTrue(viewModel.uiState.value.customUrlsEnabled)
+        assertTrue(AppSettings.getCustomUrlsEnabled(app))
+
+        viewModel.setCustomRadioUrl("  http://example.com/stream.mp3  ")
+        assertEquals("http://example.com/stream.mp3", viewModel.uiState.value.customRadioUrl)
+        assertEquals("http://example.com/stream.mp3", AppSettings.getCustomRadioUrl(app))
+        assertTrue(AppSettings.isUsingCustomRadioUrl(app))
+
+        viewModel.setCustomChatUrl("  ws://example.com/chat  ")
+        assertEquals("ws://example.com/chat", viewModel.uiState.value.customChatUrl)
+        assertEquals("ws://example.com/chat", AppSettings.getCustomChatUrl(app))
+
+        viewModel.setCustomUrlsEnabled(false)
+        assertFalse(AppSettings.isUsingCustomRadioUrl(app))
+        assertEquals(AppSettings.DEFAULT_RADIO_URL, AppSettings.getEffectiveRadioUrl(app))
+        assertEquals(AppSettings.DEFAULT_CHAT_URL, AppSettings.getEffectiveChatUrl(app))
     }
 }

@@ -70,6 +70,8 @@ class PlaybackService : MediaSessionService() {
     private lateinit var mediaSourceFactory: DefaultMediaSourceFactory
     private lateinit var initialItem: MediaItem
     private lateinit var widgetSync: Player.Listener
+    private var activeRadioUrl: String = AppSettings.DEFAULT_RADIO_URL
+    private var activeIsCustomRadio: Boolean = false
     private val bufferTracker = BufferProgressTracker { progress ->
         _bufferProgress.value = progress
     }
@@ -114,18 +116,9 @@ class PlaybackService : MediaSessionService() {
             .build()
         player = exo
 
-        initialItem = MediaItem.Builder()
-            .setUri("https://radio.tspigot.net/radio/radio.mp3")
-            .setMediaId("station_1")
-            .setMediaMetadata(
-                MediaMetadata.Builder()
-                    .setTitle("t spigot radio")
-                    .setArtist("only real music")
-                    .setIsBrowsable(false)
-                    .setIsPlayable(true)
-                    .build()
-            )
-            .build()
+        activeRadioUrl = AppSettings.getEffectiveRadioUrl(this)
+        activeIsCustomRadio = AppSettings.isUsingCustomRadioUrl(this)
+        initialItem = buildStationMediaItem(activeRadioUrl, activeIsCustomRadio)
 
         exo.setMediaItem(initialItem)
 
@@ -149,10 +142,12 @@ class PlaybackService : MediaSessionService() {
         }
         exo.addListener(widgetSync)
 
-        val prefs = getSharedPreferences("settings", MODE_PRIVATE)
+        val prefs = getSharedPreferences(AppSettings.PREFS, MODE_PRIVATE)
         prefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-            if (key == "large_buffer") {
-                recreatePlayerWithNewLoadControl()
+            when (key) {
+                "large_buffer" -> recreatePlayerWithNewLoadControl()
+                AppSettings.KEY_CUSTOM_URLS_ENABLED,
+                AppSettings.KEY_CUSTOM_RADIO_URL -> syncRadioUrlIfChanged()
             }
         }
         prefs.registerOnSharedPreferenceChangeListener(prefsListener)
@@ -208,15 +203,74 @@ class PlaybackService : MediaSessionService() {
             }
         }
 
+        startTrackMetadataPollingIfNeeded()
+    }
+
+    private fun buildDefaultRadioMetadata(): MediaMetadata =
+        MediaMetadata.Builder()
+            .setTitle(getString(R.string.app_name))
+            .setArtist(getString(R.string.default_artist))
+            .setIsBrowsable(false)
+            .setIsPlayable(true)
+            .setExtras(Bundle.EMPTY)
+            .build()
+
+    private fun buildCustomRadioMetadata(): MediaMetadata =
+        MediaMetadata.Builder()
+            .setTitle(getString(R.string.custom_radio_title))
+            .setArtist(getString(R.string.custom_radio_artist))
+            .setIsBrowsable(false)
+            .setIsPlayable(true)
+            .setExtras(Bundle.EMPTY)
+            .build()
+
+    private fun buildStationMediaItem(radioUrl: String, isCustomRadio: Boolean): MediaItem =
+        MediaItem.Builder()
+            .setUri(radioUrl)
+            .setMediaId(if (isCustomRadio) "station_custom" else "station_1")
+            .setMediaMetadata(
+                if (isCustomRadio) buildCustomRadioMetadata() else buildDefaultRadioMetadata()
+            )
+            .build()
+
+    private fun startTrackMetadataPollingIfNeeded() {
+        trackJob?.cancel()
+        trackJob = null
+        if (activeIsCustomRadio) return
         trackJob = serviceScope.launch {
             while (isActive) {
                 val response = RadioApi.nowPlaying()
-                if (response.tracks.isNotEmpty()) {
+                if (!activeIsCustomRadio && response.tracks.isNotEmpty()) {
                     updateMetadata(response)
                 }
                 delay(10.seconds)
             }
         }
+    }
+
+    private fun syncRadioUrlIfChanged() {
+        val newUrl = AppSettings.getEffectiveRadioUrl(this)
+        val newIsCustom = AppSettings.isUsingCustomRadioUrl(this)
+        if (newUrl == activeRadioUrl && newIsCustom == activeIsCustomRadio) return
+
+        activeRadioUrl = newUrl
+        activeIsCustomRadio = newIsCustom
+        val newItem = buildStationMediaItem(newUrl, newIsCustom)
+        initialItem = newItem
+
+        val activePlayer = player
+        if (activePlayer != null) {
+            val wasPlaying = activePlayer.playWhenReady && activePlayer.playbackState != Player.STATE_IDLE
+            bufferTracker.reset()
+            activePlayer.stop()
+            activePlayer.setMediaItem(newItem)
+            if (wasPlaying) {
+                activePlayer.prepare()
+                activePlayer.play()
+            }
+        }
+
+        startTrackMetadataPollingIfNeeded()
     }
 
     override fun onGetSession(
@@ -236,6 +290,7 @@ class PlaybackService : MediaSessionService() {
     }
 
     private fun updateMetadata(response: NowPlayingResponse) {
+        if (activeIsCustomRadio) return
         val player = player ?: return
         val currentItem = player.currentMediaItem ?: return
         val selected = selectTrackMetadata(
@@ -304,6 +359,9 @@ class PlaybackService : MediaSessionService() {
 
     @OptIn(UnstableApi::class)
     private fun createSessionPlayer(exo: ExoPlayer): Player = object : ForwardingPlayer(exo) {
+        override fun getMediaMetadata(): MediaMetadata =
+            if (activeIsCustomRadio) buildCustomRadioMetadata() else super.getMediaMetadata()
+
         override fun play() {
             if (playbackState == STATE_IDLE) {
                 prepare()

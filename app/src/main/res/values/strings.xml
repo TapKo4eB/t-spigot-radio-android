@@ -56,6 +56,18 @@
     <string name="settings_tts_title">System TTS settings</string>
     <string name="settings_tts_subtitle">Open Android voice and speech settings</string>
     <string name="settings_group_updates">Updates</string>
+    <string name="settings_group_customize">Customize</string>
+    <string name="settings_custom_urls_title">Man i really like your choice of radio &amp; chat but i would like to specify my own links</string>
+    <string name="settings_custom_urls_subtitle">But &lt;i&gt;of course&lt;/i&gt;! I don\'t have anything against it at all!</string>
+    <string name="settings_custom_radio_url_title">Custom radio URL</string>
+    <string name="settings_custom_radio_url_placeholder">https://radio.tspigot.net/radio/radio.mp3</string>
+    <string name="settings_custom_radio_url_error">Enter a valid http:// or https:// URL</string>
+    <string name="content_desc_reset_custom_radio_url">Reset custom radio URL</string>
+    <string name="settings_custom_chat_url_title">Custom chat URL</string>
+    <string name="settings_custom_chat_url_note">WebSocket and compatible with tspigot schema only</string>
+    <string name="settings_custom_chat_url_placeholder">wss://radio.tspigot.net/chat</string>
+    <string name="settings_custom_chat_url_error">Enter a valid ws:// or wss:// URL</string>
+    <string name="content_desc_reset_custom_chat_url">Reset custom chat URL</string>
     <string name="settings_check_for_updates">Check for updates</string>
     <string name="settings_checking_for_updates">Checking for updates…</string>
     <string name="settings_up_to_date">Up to date</string>
@@ -94,6 +106,8 @@
     <string name="new_messages_plural">%1$d new messages</string>
 
     <string name="default_artist">only real music</string>
+    <string name="custom_radio_title">Whatever you are tuning into bro</string>
+    <string name="custom_radio_artist">best musicians ever</string>
     <string name="action_stop">Stop</string>
     <string name="widget_label">player controls</string>
     <string name="status_buffering">Buffering...</string>

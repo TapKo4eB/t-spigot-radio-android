@@ -717,30 +717,32 @@ private fun PlayerContent(
                                 )
                             }
 
-                            Box {
-                                IconButton(
-                                    enabled = chatConnected,
-                                    onClick = onLike
-                                ) {
-                                    Icon(
-                                        painter = painterResource(
-                                            id = if (state.isFavorited) {
-                                                R.drawable.favorite_filled
+                            if (!state.isCustomRadio) {
+                                Box {
+                                    IconButton(
+                                        enabled = chatConnected,
+                                        onClick = onLike
+                                    ) {
+                                        Icon(
+                                            painter = painterResource(
+                                                id = if (state.isFavorited) {
+                                                    R.drawable.favorite_filled
+                                                } else {
+                                                    R.drawable.favorite
+                                                }
+                                            ),
+                                            contentDescription = if (state.isFavorited) {
+                                                stringResource(R.string.content_desc_liked)
                                             } else {
-                                                R.drawable.favorite
+                                                stringResource(R.string.content_desc_like)
                                             }
-                                        ),
-                                        contentDescription = if (state.isFavorited) {
-                                            stringResource(R.string.content_desc_liked)
-                                        } else {
-                                            stringResource(R.string.content_desc_like)
-                                        }
-                                    )
-                                }
+                                        )
+                                    }
 
-                                floatingBookmarkIds.forEach { id ->
-                                    key(id) {
-                                        FloatingBookmarkIcon(onFinished = { onFloatingBookmarkFinished(id) })
+                                    floatingBookmarkIds.forEach { id ->
+                                        key(id) {
+                                            FloatingBookmarkIcon(onFinished = { onFloatingBookmarkFinished(id) })
+                                        }
                                     }
                                 }
                             }

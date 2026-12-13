@@ -180,9 +180,9 @@ class ChatMessageStore(
 }
 
 internal object ChatSocketClient {
-    fun connect(listener: WebSocketListener): WebSocket {
+    fun connect(url: String, listener: WebSocketListener): WebSocket {
         val request = Request.Builder()
-            .url("wss://radio.tspigot.net/chat")
+            .url(url)
             .header("User-Agent", AppConfig.userAgent)
             .build()
 

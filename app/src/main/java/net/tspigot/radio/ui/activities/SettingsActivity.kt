@@ -12,6 +12,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -30,6 +31,7 @@ import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -58,17 +60,21 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.fromHtml
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import net.tspigot.radio.AppSettings
 import net.tspigot.radio.BuildConfig
 import net.tspigot.radio.R
 import net.tspigot.radio.data.cover.SongCoverRepository
@@ -109,6 +115,9 @@ class SettingsActivity : ComponentActivity() {
                     onSetBookmarkOnLike = viewModel::setBookmarkOnLike,
                     onSetLargeBuffer = viewModel::setLargeBuffer,
                     onSetCoverProviders = viewModel::setCoverProviders,
+                    onSetCustomUrlsEnabled = viewModel::setCustomUrlsEnabled,
+                    onSetCustomRadioUrl = viewModel::setCustomRadioUrl,
+                    onSetCustomChatUrl = viewModel::setCustomChatUrl,
                     onCheckForUpdates = viewModel::checkForUpdates,
                     onDownloadOrInstallUpdate = { handleUpdateDownloadClick(state.updateState) },
                     onBack = { finish() }
@@ -143,6 +152,9 @@ private fun SettingsScreen(
     onSetBookmarkOnLike: (Boolean) -> Unit,
     onSetLargeBuffer: (Boolean) -> Unit,
     onSetCoverProviders: (List<CoverProviderOption>) -> Unit,
+    onSetCustomUrlsEnabled: (Boolean) -> Unit,
+    onSetCustomRadioUrl: (String) -> Unit,
+    onSetCustomChatUrl: (String) -> Unit,
     onCheckForUpdates: () -> Unit,
     onDownloadOrInstallUpdate: () -> Unit,
     onBack: () -> Unit,
@@ -151,6 +163,8 @@ private fun SettingsScreen(
     val chatName = state.chatName
     var showDialog by rememberSaveable { mutableStateOf(false) }
     var showCoverProvidersDialog by rememberSaveable { mutableStateOf(false) }
+    var showCustomRadioUrlDialog by rememberSaveable { mutableStateOf(false) }
+    var showCustomChatUrlDialog by rememberSaveable { mutableStateOf(false) }
     val bookmarkOnLike = state.bookmarkOnLike
 
     Scaffold(
@@ -258,6 +272,93 @@ private fun SettingsScreen(
                 )
             }
 
+            item { SettingsGroupHeader(stringResource(R.string.settings_group_customize)) }
+            item {
+                val customUrlsSubtextHtml = stringResource(R.string.settings_custom_urls_subtitle)
+                val customUrlsSubtext = remember(customUrlsSubtextHtml) {
+                    AnnotatedString.fromHtml(customUrlsSubtextHtml)
+                }
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.settings_custom_urls_title)) },
+                    supportingContent = if (state.customUrlsEnabled) {
+                        { Text(customUrlsSubtext) }
+                    } else {
+                        null
+                    },
+                    trailingContent = {
+                        Switch(
+                            checked = state.customUrlsEnabled,
+                            onCheckedChange = onSetCustomUrlsEnabled
+                        )
+                    }
+                )
+            }
+            item {
+                AnimatedVisibility(visible = state.customUrlsEnabled) {
+                    Column {
+                        ListItem(
+                            headlineContent = {
+                                Text(stringResource(R.string.settings_custom_radio_url_title))
+                            },
+                            supportingContent = {
+                                Text(
+                                    state.customRadioUrl.ifBlank {
+                                        stringResource(R.string.settings_not_set)
+                                    }
+                                )
+                            },
+                            trailingContent = {
+                                IconButton(
+                                    enabled = state.customRadioUrl.isNotEmpty(),
+                                    onClick = { onSetCustomRadioUrl("") }
+                                ) {
+                                    Icon(
+                                        painter = painterResource(id = R.drawable.undo),
+                                        contentDescription = stringResource(
+                                            R.string.content_desc_reset_custom_radio_url
+                                        )
+                                    )
+                                }
+                            },
+                            modifier = Modifier.clickable { showCustomRadioUrlDialog = true }
+                        )
+                        ListItem(
+                            headlineContent = {
+                                Text(stringResource(R.string.settings_custom_chat_url_title))
+                            },
+                            supportingContent = {
+                                Column {
+                                    Text(
+                                        state.customChatUrl.ifBlank {
+                                            stringResource(R.string.settings_not_set)
+                                        }
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.settings_custom_chat_url_note),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            },
+                            trailingContent = {
+                                IconButton(
+                                    enabled = state.customChatUrl.isNotEmpty(),
+                                    onClick = { onSetCustomChatUrl("") }
+                                ) {
+                                    Icon(
+                                        painter = painterResource(id = R.drawable.undo),
+                                        contentDescription = stringResource(
+                                            R.string.content_desc_reset_custom_chat_url
+                                        )
+                                    )
+                                }
+                            },
+                            modifier = Modifier.clickable { showCustomChatUrlDialog = true }
+                        )
+                    }
+                }
+            }
+
             item {
                 SettingsAboutBox(versionName = versionName)
             }
@@ -298,6 +399,91 @@ private fun SettingsScreen(
             }
         )
     }
+
+    if (showCustomRadioUrlDialog) {
+        CustomUrlDialog(
+            title = stringResource(R.string.settings_custom_radio_url_title),
+            initialValue = state.customRadioUrl,
+            placeholder = stringResource(R.string.settings_custom_radio_url_placeholder),
+            note = null,
+            errorMessage = stringResource(R.string.settings_custom_radio_url_error),
+            isValid = AppSettings::isValidRadioUrl,
+            onDismiss = { showCustomRadioUrlDialog = false },
+            onSave = { updated ->
+                onSetCustomRadioUrl(updated)
+                showCustomRadioUrlDialog = false
+            }
+        )
+    }
+
+    if (showCustomChatUrlDialog) {
+        CustomUrlDialog(
+            title = stringResource(R.string.settings_custom_chat_url_title),
+            initialValue = state.customChatUrl,
+            placeholder = stringResource(R.string.settings_custom_chat_url_placeholder),
+            note = stringResource(R.string.settings_custom_chat_url_note),
+            errorMessage = stringResource(R.string.settings_custom_chat_url_error),
+            isValid = AppSettings::isValidChatUrl,
+            onDismiss = { showCustomChatUrlDialog = false },
+            onSave = { updated ->
+                onSetCustomChatUrl(updated)
+                showCustomChatUrlDialog = false
+            }
+        )
+    }
+}
+
+@Composable
+private fun CustomUrlDialog(
+    title: String,
+    initialValue: String,
+    placeholder: String,
+    note: String?,
+    errorMessage: String,
+    isValid: (String) -> Boolean,
+    onDismiss: () -> Unit,
+    onSave: (String) -> Unit,
+) {
+    var draft by rememberSaveable(initialValue) { mutableStateOf(initialValue) }
+    val valid = isValid(draft)
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = draft,
+                    onValueChange = { draft = it },
+                    singleLine = true,
+                    isError = !valid,
+                    placeholder = { Text(placeholder) },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                    supportingText = if (!valid) {
+                        { Text(errorMessage) }
+                    } else if (note != null) {
+                        { Text(note) }
+                    } else {
+                        null
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = valid,
+                onClick = { onSave(draft.trim()) }
+            ) {
+                Text(stringResource(R.string.action_save))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.action_cancel))
+            }
+        }
+    )
 }
 
 @Composable
@@ -645,6 +831,42 @@ private fun SettingsScreenPreview() {
             onSetBookmarkOnLike = {},
             onSetLargeBuffer = {},
             onSetCoverProviders = {},
+            onSetCustomUrlsEnabled = {},
+            onSetCustomRadioUrl = {},
+            onSetCustomChatUrl = {},
+            onCheckForUpdates = {},
+            onDownloadOrInstallUpdate = {},
+            onBack = {},
+            versionName = "0.0.15"
+        )
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun SettingsScreenCustomUrlsPreview() {
+    TSpigotRadioTheme {
+        SettingsScreen(
+            state = SettingsUiState(
+                chatName = "Listener",
+                bookmarkOnLike = true,
+                largeBuffer = false,
+                coverProviders = listOf(
+                    CoverProviderOption("itunes", "iTunes", enabled = true),
+                    CoverProviderOption("musicbrainz", "MusicBrainz", enabled = true),
+                    CoverProviderOption("deezer", "Deezer", enabled = true)
+                ),
+                customUrlsEnabled = true,
+                customRadioUrl = "https://example.com/stream.mp3",
+                customChatUrl = ""
+            ),
+            onSetChatName = {},
+            onSetBookmarkOnLike = {},
+            onSetLargeBuffer = {},
+            onSetCoverProviders = {},
+            onSetCustomUrlsEnabled = {},
+            onSetCustomRadioUrl = {},
+            onSetCustomChatUrl = {},
             onCheckForUpdates = {},
             onDownloadOrInstallUpdate = {},
             onBack = {},
@@ -685,6 +907,9 @@ private fun SettingsScreenUpdateAvailablePreview() {
             onSetBookmarkOnLike = {},
             onSetLargeBuffer = {},
             onSetCoverProviders = {},
+            onSetCustomUrlsEnabled = {},
+            onSetCustomRadioUrl = {},
+            onSetCustomChatUrl = {},
             onCheckForUpdates = {},
             onDownloadOrInstallUpdate = {},
             onBack = {},

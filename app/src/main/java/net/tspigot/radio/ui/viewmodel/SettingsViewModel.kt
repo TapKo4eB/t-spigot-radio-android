@@ -26,6 +26,9 @@ data class SettingsUiState(
     val bookmarkOnLike: Boolean = true,
     val largeBuffer: Boolean = false,
     val coverProviders: List<CoverProviderOption> = emptyList(),
+    val customUrlsEnabled: Boolean = false,
+    val customRadioUrl: String = "",
+    val customChatUrl: String = "",
     val updateState: UpdateState = UpdateState(),
 )
 
@@ -58,6 +61,9 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
             bookmarkOnLike = AppSettings.getBookmarkOnLike(app),
             largeBuffer = AppSettings.getLargeBuffer(app),
             coverProviders = coverOptions,
+            customUrlsEnabled = AppSettings.getCustomUrlsEnabled(app),
+            customRadioUrl = AppSettings.getCustomRadioUrl(app),
+            customChatUrl = AppSettings.getCustomChatUrl(app),
             updateState = UpdateRepository.state.value,
         )
     }
@@ -86,6 +92,33 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         AppSettings.setCoverProviderPreferences(getApplication(), prefs)
         SongCoverRepository.default.applyPreferences(prefs)
         _uiState.update { it.copy(coverProviders = options) }
+    }
+
+    fun setCustomUrlsEnabled(enabled: Boolean) {
+        val app = getApplication<Application>()
+        val oldChatUrl = AppSettings.getEffectiveChatUrl(app)
+        AppSettings.setCustomUrlsEnabled(app, enabled)
+        _uiState.update { it.copy(customUrlsEnabled = enabled) }
+        if (AppSettings.getEffectiveChatUrl(app) != oldChatUrl) {
+            ChatRepository.onChatUrlChanged()
+        }
+    }
+
+    fun setCustomRadioUrl(url: String) {
+        val trimmed = url.trim()
+        AppSettings.setCustomRadioUrl(getApplication(), trimmed)
+        _uiState.update { it.copy(customRadioUrl = trimmed) }
+    }
+
+    fun setCustomChatUrl(url: String) {
+        val app = getApplication<Application>()
+        val trimmed = url.trim()
+        val oldChatUrl = AppSettings.getEffectiveChatUrl(app)
+        AppSettings.setCustomChatUrl(app, trimmed)
+        _uiState.update { it.copy(customChatUrl = trimmed) }
+        if (AppSettings.getEffectiveChatUrl(app) != oldChatUrl) {
+            ChatRepository.onChatUrlChanged()
+        }
     }
 
     fun checkForUpdates() {

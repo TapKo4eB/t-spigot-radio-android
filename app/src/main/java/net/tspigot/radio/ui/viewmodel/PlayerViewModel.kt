@@ -52,6 +52,7 @@ data class PlayerUiState(
     val backgroundImage: Bitmap? = null,
     val coverArt: Bitmap? = null,
     val isFavorited: Boolean = false,
+    val isCustomRadio: Boolean = false,
     val isUpdateAvailable: Boolean = false
 )
 
@@ -129,7 +130,8 @@ internal fun computePlayerUiState(
     otherTracks: List<Pair<String, String>>,
     playWhenReady: Boolean,
     hasError: Boolean,
-    statusMessage: String?
+    statusMessage: String?,
+    isCustomRadio: Boolean = false
 ): PlayerUiState {
     val sameTrack = title == current.mainTitle && artist == current.mainArtist
     return current.copy(
@@ -142,16 +144,24 @@ internal fun computePlayerUiState(
         otherTracks = otherTracks,
         statusMessage = statusMessage,
         coverArt = if (sameTrack) current.coverArt else null,
-        isFavorited = current.isFavorited && sameTrack
+        isFavorited = !isCustomRadio && current.isFavorited && sameTrack,
+        isCustomRadio = isCustomRadio
     )
 }
 
 class PlayerViewModel(application: Application) : AndroidViewModel(application) {
     private val _uiState = MutableStateFlow(
-        PlayerUiState(
-            mainTitle = application.getString(R.string.app_name),
-            mainArtist = application.getString(R.string.default_artist)
-        )
+        AppSettings.isUsingCustomRadioUrl(application).let { customRadio ->
+            PlayerUiState(
+                mainTitle = application.getString(
+                    if (customRadio) R.string.custom_radio_title else R.string.app_name
+                ),
+                mainArtist = application.getString(
+                    if (customRadio) R.string.custom_radio_artist else R.string.default_artist
+                ),
+                isCustomRadio = customRadio
+            )
+        }
     )
     val uiState = _uiState.asStateFlow()
 
@@ -172,9 +182,40 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
     private val prefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-        if (!cleared && key == AppSettings.KEY_COVER_PROVIDER_PREFS) {
-            viewModelScope.launch {
-                syncCoverProviderPreferences(refreshCurrentCover = true)
+        if (cleared) return@OnSharedPreferenceChangeListener
+        when (key) {
+            AppSettings.KEY_COVER_PROVIDER_PREFS -> {
+                viewModelScope.launch {
+                    syncCoverProviderPreferences(refreshCurrentCover = true)
+                }
+            }
+            AppSettings.KEY_CUSTOM_URLS_ENABLED,
+            AppSettings.KEY_CUSTOM_RADIO_URL -> {
+                viewModelScope.launch {
+                    val activeController = controller
+                    if (activeController != null) {
+                        updatePlayerState(activeController)
+                    } else {
+                        val app = getApplication<Application>()
+                        val isCustomRadio = AppSettings.isUsingCustomRadioUrl(app)
+                        _uiState.update {
+                            if (isCustomRadio) {
+                                it.copy(
+                                    mainId = null,
+                                    mainLastPlayEpoch = null,
+                                    mainTitle = app.getString(R.string.custom_radio_title),
+                                    mainArtist = app.getString(R.string.custom_radio_artist),
+                                    otherTracks = emptyList(),
+                                    coverArt = null,
+                                    isFavorited = false,
+                                    isCustomRadio = true,
+                                )
+                            } else {
+                                it.copy(isCustomRadio = false)
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -281,28 +322,39 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     /** Returns whether a new bookmark was added, so the UI can animate it. */
     fun likeCurrentTrack(sendLike: () -> Boolean): Boolean {
         val current = _uiState.value
-        if (current.isFavorited || !sendLike()) return false
         val app = getApplication<Application>()
-        val added = AppSettings.getBookmarkOnLike(app) && BookmarkStore.addBookmark(
-            app,
-            NowPlaying(
-                id = current.mainId,
-                title = current.mainTitle,
-                artist = current.mainArtist,
-                lastPlayEpoch = current.mainLastPlayEpoch ?: (System.currentTimeMillis() / 1000)
+        if (current.isCustomRadio || AppSettings.isUsingCustomRadioUrl(app)) return false
+        if (current.isFavorited || !sendLike()) return false
+        val added = AppSettings.getBookmarkOnLike(app) &&
+            BookmarkStore.addBookmark(
+                app,
+                NowPlaying(
+                    id = current.mainId,
+                    title = current.mainTitle,
+                    artist = current.mainArtist,
+                    lastPlayEpoch = current.mainLastPlayEpoch ?: (System.currentTimeMillis() / 1000)
+                )
             )
-        )
         _uiState.update { it.copy(isFavorited = true) }
         return added
     }
 
     private fun updatePlayerState(player: Player) {
         val app = getApplication<Application>()
+        val isCustomRadio = AppSettings.isUsingCustomRadioUrl(app)
         val metadata = player.mediaMetadata
-        val title = metadata.title?.toString() ?: app.getString(R.string.app_name)
-        val artist = metadata.artist?.toString() ?: app.getString(R.string.default_artist)
-        val album = metadata.albumTitle?.toString()
-        val extras = metadata.extras
+        val title = if (isCustomRadio) {
+            app.getString(R.string.custom_radio_title)
+        } else {
+            metadata.title?.toString() ?: app.getString(R.string.app_name)
+        }
+        val artist = if (isCustomRadio) {
+            app.getString(R.string.custom_radio_artist)
+        } else {
+            metadata.artist?.toString() ?: app.getString(R.string.default_artist)
+        }
+        val album = if (isCustomRadio) null else metadata.albumTitle?.toString()
+        val extras = if (isCustomRadio) null else metadata.extras
         val mainId = extras?.takeIf { it.containsKey(PlaybackService.EXTRA_MAIN_ID) }
             ?.getInt(PlaybackService.EXTRA_MAIN_ID)
         val mainLastPlayEpoch = extras
@@ -336,7 +388,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 otherTracks = otherTracks,
                 playWhenReady = player.playWhenReady,
                 hasError = error != null,
-                statusMessage = status
+                statusMessage = status,
+                isCustomRadio = isCustomRadio
             )
         }
 
@@ -385,24 +438,30 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         hasNetwork: Boolean
     ) {
         val app = getApplication<Application>()
-        val query = buildCoverQuery(
-            title = title,
-            artist = artist,
-            album = album,
-            trackType = trackType,
-            placeholderTitles = setOf(
-                app.getString(R.string.app_name),
-                app.getString(R.string.unknown_track),
-                "t spigot radio",
-                "Unknown track"
-            ),
-            placeholderArtists = setOf(
-                app.getString(R.string.default_artist),
-                app.getString(R.string.unknown_artist),
-                "only real music",
-                "Unknown artist"
+        val query = if (AppSettings.isUsingCustomRadioUrl(app)) {
+            null
+        } else {
+            buildCoverQuery(
+                title = title,
+                artist = artist,
+                album = album,
+                trackType = trackType,
+                placeholderTitles = setOf(
+                    app.getString(R.string.app_name),
+                    app.getString(R.string.unknown_track),
+                    app.getString(R.string.custom_radio_title),
+                    "t spigot radio",
+                    "Unknown track"
+                ),
+                placeholderArtists = setOf(
+                    app.getString(R.string.default_artist),
+                    app.getString(R.string.unknown_artist),
+                    app.getString(R.string.custom_radio_artist),
+                    "only real music",
+                    "Unknown artist"
+                )
             )
-        )
+        }
 
         if (query == null) {
             if (lastCoverQuery != null) {

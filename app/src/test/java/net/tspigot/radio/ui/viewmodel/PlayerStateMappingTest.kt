@@ -164,17 +164,50 @@ class PlayerStateMappingTest {
         assertFalse(nextTrack.isFavorited)
         assertFalse(nextTrack.userWantsPlaying)
         assertEquals("Playback error (X)", nextTrack.statusMessage)
+
+        val customRadio = computePlayerUiState(
+            current = sameTrack,
+            mainId = null,
+            mainLastPlayEpoch = null,
+            title = "Whatever you are tuning into bro",
+            artist = "best musicians ever",
+            otherTracks = emptyList(),
+            playWhenReady = true,
+            hasError = false,
+            statusMessage = null,
+            isCustomRadio = true
+        )
+        assertTrue(customRadio.isCustomRadio)
+        assertFalse(customRadio.isFavorited)
     }
 
     @Test
     fun buildCoverQuery_skipsPlaceholdersAndNonMusicTypes() {
-        val placeholderTitles = setOf("t spigot radio", "Unknown track")
-        val placeholderArtists = setOf("only real music", "Unknown artist")
+        val placeholderTitles = setOf(
+            "t spigot radio",
+            "Unknown track",
+            "Whatever you are tuning into bro"
+        )
+        val placeholderArtists = setOf(
+            "only real music",
+            "Unknown artist",
+            "best musicians ever"
+        )
 
         assertNull(
             buildCoverQuery(
                 title = "t spigot radio",
                 artist = "only real music",
+                album = null,
+                trackType = null,
+                placeholderTitles = placeholderTitles,
+                placeholderArtists = placeholderArtists
+            )
+        )
+        assertNull(
+            buildCoverQuery(
+                title = "Whatever you are tuning into bro",
+                artist = "best musicians ever",
                 album = null,
                 trackType = null,
                 placeholderTitles = placeholderTitles,
