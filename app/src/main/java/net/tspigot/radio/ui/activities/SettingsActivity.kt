@@ -918,7 +918,7 @@ private fun SettingsScreenUpdateAvailablePreview() {
                             tagName = "v0.0.16",
                             publishedAtIso = "2026-12-13T15:00:00Z",
                             formattedDate = "Dec 13, 2026",
-                            apkUrl = "https://github.com/TapKo4eB/t-spigot-radio-android/releases/download/v0.0.16/tspigotradio-v0.0.16.apk",
+                            apkUrl = "https://github.com/lfwb/t-spigot-radio-android/releases/download/v0.0.16/tspigotradio-v0.0.16.apk",
                             apkFileName = "tspigotradio-v0.0.16.apk",
                             apkSizeBytes = 5_242_880L
                         )

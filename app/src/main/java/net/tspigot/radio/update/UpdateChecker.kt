@@ -29,7 +29,7 @@ data class ReleaseInfo(
 
 internal object UpdateChecker {
     const val GITHUB_LATEST_RELEASE_URL =
-        "https://api.github.com/repos/TapKo4eB/t-spigot-radio-android/releases/latest"
+        "https://api.github.com/repos/lfwb/t-spigot-radio-android/releases/latest"
 
     suspend fun fetchLatestRelease(
         client: OkHttpClient = NetworkClient.okHttpClient,

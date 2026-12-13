@@ -47,7 +47,7 @@ class UpdateCheckerTest {
     fun isAllowedDownloadUrl_restrictsToGithubHttps() {
         assertTrue(
             isAllowedDownloadUrl(
-                "https://github.com/TapKo4eB/t-spigot-radio-android/releases/download/v0.0.16/tspigotradio-v0.0.16.apk"
+                "https://github.com/lfwb/t-spigot-radio-android/releases/download/v0.0.16/tspigotradio-v0.0.16.apk"
             )
         )
         assertTrue(
@@ -55,7 +55,7 @@ class UpdateCheckerTest {
                 "https://objects.githubusercontent.com/github-production-release-asset-2e65be/app.apk"
             )
         )
-        assertFalse(isAllowedDownloadUrl("http://github.com/TapKo4eB/repo/app.apk"))
+        assertFalse(isAllowedDownloadUrl("http://github.com/lfwb/repo/app.apk"))
         assertFalse(isAllowedDownloadUrl("https://evil.example.com/app.apk"))
     }
 
@@ -71,17 +71,17 @@ class UpdateCheckerTest {
                 {
                   "name": "checksums.txt",
                   "size": 128,
-                  "browser_download_url": "https://github.com/TapKo4eB/t-spigot-radio-android/releases/download/v0.0.16/checksums.txt"
+                  "browser_download_url": "https://github.com/lfwb/t-spigot-radio-android/releases/download/v0.0.16/checksums.txt"
                 },
                 {
                   "name": "tspigotradio-debug.apk",
                   "size": 4000000,
-                  "browser_download_url": "https://github.com/TapKo4eB/t-spigot-radio-android/releases/download/v0.0.16/tspigotradio-debug.apk"
+                  "browser_download_url": "https://github.com/lfwb/t-spigot-radio-android/releases/download/v0.0.16/tspigotradio-debug.apk"
                 },
                 {
                   "name": "tspigotradio-v0.0.16.apk",
                   "size": 5242880,
-                  "browser_download_url": "https://github.com/TapKo4eB/t-spigot-radio-android/releases/download/v0.0.16/tspigotradio-v0.0.16.apk"
+                  "browser_download_url": "https://github.com/lfwb/t-spigot-radio-android/releases/download/v0.0.16/tspigotradio-v0.0.16.apk"
                 }
               ]
             }
@@ -110,7 +110,7 @@ class UpdateCheckerTest {
                 {
                   "name": "tspigotradio-v0.0.16.apk",
                   "size": 5242880,
-                  "browser_download_url": "https://github.com/TapKo4eB/t-spigot-radio-android/releases/download/v0.0.16/tspigotradio-v0.0.16.apk"
+                  "browser_download_url": "https://github.com/lfwb/t-spigot-radio-android/releases/download/v0.0.16/tspigotradio-v0.0.16.apk"
                 }
               ]
             }
@@ -127,7 +127,7 @@ class UpdateCheckerTest {
                 {
                   "name": "notes.txt",
                   "size": 10,
-                  "browser_download_url": "https://github.com/TapKo4eB/t-spigot-radio-android/releases/download/v0.0.16/notes.txt"
+                  "browser_download_url": "https://github.com/lfwb/t-spigot-radio-android/releases/download/v0.0.16/notes.txt"
                 }
               ]
             }
@@ -147,12 +147,12 @@ class UpdateCheckerTest {
                 {
                   "name": "tspigotradio-fdroid-v0.0.16.apk",
                   "size": 5100000,
-                  "browser_download_url": "https://github.com/TapKo4eB/t-spigot-radio-android/releases/download/v0.0.16/tspigotradio-fdroid-v0.0.16.apk"
+                  "browser_download_url": "https://github.com/lfwb/t-spigot-radio-android/releases/download/v0.0.16/tspigotradio-fdroid-v0.0.16.apk"
                 },
                 {
                   "name": "tspigotradio-v0.0.16.apk",
                   "size": 5242880,
-                  "browser_download_url": "https://github.com/TapKo4eB/t-spigot-radio-android/releases/download/v0.0.16/tspigotradio-v0.0.16.apk"
+                  "browser_download_url": "https://github.com/lfwb/t-spigot-radio-android/releases/download/v0.0.16/tspigotradio-v0.0.16.apk"
                 }
               ]
             }
@@ -172,7 +172,7 @@ class UpdateCheckerTest {
                 {
                   "name": "tspigotradio-fdroid-v0.0.16.apk",
                   "size": 5100000,
-                  "browser_download_url": "https://github.com/TapKo4eB/t-spigot-radio-android/releases/download/v0.0.16/tspigotradio-fdroid-v0.0.16.apk"
+                  "browser_download_url": "https://github.com/lfwb/t-spigot-radio-android/releases/download/v0.0.16/tspigotradio-fdroid-v0.0.16.apk"
                 }
               ]
             }
