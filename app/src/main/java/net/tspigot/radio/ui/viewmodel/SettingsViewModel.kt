@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import net.tspigot.radio.AppSettings
+import net.tspigot.radio.BuildConfig
 import net.tspigot.radio.data.ChatRepository
 import net.tspigot.radio.data.cover.CoverProviderPreference
 import net.tspigot.radio.data.cover.SongCoverRepository
@@ -38,9 +39,11 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
     init {
         refresh()
-        viewModelScope.launch {
-            UpdateRepository.state.collect { updateState ->
-                _uiState.update { it.copy(updateState = updateState) }
+        if (BuildConfig.ENABLE_SELF_UPDATE) {
+            viewModelScope.launch {
+                UpdateRepository.state.collect { updateState ->
+                    _uiState.update { it.copy(updateState = updateState) }
+                }
             }
         }
     }
@@ -64,7 +67,11 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
             customUrlsEnabled = AppSettings.getCustomUrlsEnabled(app),
             customRadioUrl = AppSettings.getCustomRadioUrl(app),
             customChatUrl = AppSettings.getCustomChatUrl(app),
-            updateState = UpdateRepository.state.value,
+            updateState = if (BuildConfig.ENABLE_SELF_UPDATE) {
+                UpdateRepository.state.value
+            } else {
+                UpdateState()
+            },
         )
     }
 
@@ -122,10 +129,12 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun checkForUpdates() {
+        if (!BuildConfig.ENABLE_SELF_UPDATE) return
         UpdateRepository.checkForUpdates(getApplication(), manual = true)
     }
 
     fun downloadOrInstallUpdate(context: Context) {
+        if (!BuildConfig.ENABLE_SELF_UPDATE) return
         UpdateRepository.downloadOrInstallUpdate(context)
     }
 }

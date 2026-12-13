@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import net.tspigot.radio.AppSettings
+import net.tspigot.radio.BuildConfig
 import net.tspigot.radio.R
 import net.tspigot.radio.data.BookmarkStore
 import net.tspigot.radio.data.NowPlaying
@@ -252,10 +253,12 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 }
             }
         }
-        viewModelScope.launch {
-            UpdateRepository.state.collect { updateState ->
-                if (!cleared) {
-                    _uiState.update { it.copy(isUpdateAvailable = updateState.isUpdateAvailable) }
+        if (BuildConfig.ENABLE_SELF_UPDATE) {
+            viewModelScope.launch {
+                UpdateRepository.state.collect { updateState ->
+                    if (!cleared) {
+                        _uiState.update { it.copy(isUpdateAvailable = updateState.isUpdateAvailable) }
+                    }
                 }
             }
         }
@@ -263,7 +266,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     fun startRefreshing() {
         syncCoverProviderPreferences(refreshCurrentCover = true)
-        UpdateRepository.checkForUpdates(getApplication(), manual = false)
+        if (BuildConfig.ENABLE_SELF_UPDATE) {
+            UpdateRepository.checkForUpdates(getApplication(), manual = false)
+        }
         if (pollingJob?.isActive == true) return
         pollingJob = viewModelScope.launch {
             launch { BookmarkStore.loadBookmarks(getApplication()) }

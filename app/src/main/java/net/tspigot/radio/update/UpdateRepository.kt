@@ -59,6 +59,7 @@ object UpdateRepository {
     private var downloadJob: Job? = null
 
     fun checkForUpdates(context: Context, manual: Boolean) {
+        if (!BuildConfig.ENABLE_SELF_UPDATE) return
         if (!manual && hasAutoChecked) return
         if (checkJob?.isActive == true || downloadJob?.isActive == true) return
 
@@ -102,6 +103,7 @@ object UpdateRepository {
     }
 
     fun downloadOrInstallUpdate(context: Context) {
+        if (!BuildConfig.ENABLE_SELF_UPDATE) return
         val current = _state.value
         val release = current.availableRelease ?: return
         if (downloadJob?.isActive == true) return

@@ -33,7 +33,7 @@ jobs:
         run: chmod +x ./gradlew
 
       - name: Test, lint, and build app
-        run: ./gradlew testDebugUnitTest lintDebug assembleDebug assembleRelease
+        run: ./gradlew testGithubDebugUnitTest testFdroidDebugUnitTest lintGithubDebug lintFdroidDebug assembleGithubDebug assembleFdroidDebug assembleGithubRelease assembleFdroidRelease
           
       # ?????????????
       # PROFIT!

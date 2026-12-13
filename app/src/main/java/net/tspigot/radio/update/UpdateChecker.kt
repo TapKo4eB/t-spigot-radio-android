@@ -175,8 +175,10 @@ internal fun parseLatestRelease(
 
     val chosen = candidates.firstOrNull { candidate ->
         val lower = candidate.name.lowercase(Locale.ROOT)
-        "debug" !in lower && "unsigned" !in lower
-    } ?: candidates.firstOrNull() ?: return null
+        "debug" !in lower && "unsigned" !in lower && "fdroid" !in lower
+    } ?: candidates.firstOrNull { candidate ->
+        "fdroid" !in candidate.name.lowercase(Locale.ROOT)
+    } ?: return null
 
     return ReleaseInfo(
         version = version,

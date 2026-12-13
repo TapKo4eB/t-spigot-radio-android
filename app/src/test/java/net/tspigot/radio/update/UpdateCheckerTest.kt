@@ -134,4 +134,49 @@ class UpdateCheckerTest {
         """.trimIndent()
         assertNull(parseLatestRelease(noApkJson))
     }
+
+    @Test
+    fun parseLatestRelease_skipsFdroidApkForGithubUpdates() {
+        val mixedAssetsJson = """
+            {
+              "tag_name": "v0.0.16",
+              "draft": false,
+              "prerelease": false,
+              "published_at": "2026-12-13T15:00:00Z",
+              "assets": [
+                {
+                  "name": "tspigotradio-fdroid-v0.0.16.apk",
+                  "size": 5100000,
+                  "browser_download_url": "https://github.com/TapKo4eB/t-spigot-radio-android/releases/download/v0.0.16/tspigotradio-fdroid-v0.0.16.apk"
+                },
+                {
+                  "name": "tspigotradio-v0.0.16.apk",
+                  "size": 5242880,
+                  "browser_download_url": "https://github.com/TapKo4eB/t-spigot-radio-android/releases/download/v0.0.16/tspigotradio-v0.0.16.apk"
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val release = parseLatestRelease(mixedAssetsJson, locale = Locale.US, zoneId = ZoneOffset.UTC)
+        assertNotNull(release)
+        assertEquals("tspigotradio-v0.0.16.apk", release!!.apkFileName)
+
+        val fdroidOnlyJson = """
+            {
+              "tag_name": "v0.0.16",
+              "draft": false,
+              "prerelease": false,
+              "published_at": "2026-12-13T15:00:00Z",
+              "assets": [
+                {
+                  "name": "tspigotradio-fdroid-v0.0.16.apk",
+                  "size": 5100000,
+                  "browser_download_url": "https://github.com/TapKo4eB/t-spigot-radio-android/releases/download/v0.0.16/tspigotradio-fdroid-v0.0.16.apk"
+                }
+              ]
+            }
+        """.trimIndent()
+        assertNull(parseLatestRelease(fdroidOnlyJson))
+    }
 }

@@ -33,17 +33,29 @@ jobs:
         run: chmod +x ./gradlew
 
       - name: Test, lint, and build app
-        run: ./gradlew testDebugUnitTest lintDebug assembleDebug assembleRelease
+        run: ./gradlew testGithubDebugUnitTest testFdroidDebugUnitTest lintGithubDebug lintFdroidDebug assembleGithubDebug assembleFdroidDebug assembleGithubRelease assembleFdroidRelease
 
-      - name: Move files
+      - name: Stage release apks for signing
         run: |
-          mv app/build/outputs/apk/release/app-release-unsigned.apk app/build/outputs/app-release.apk
+          mkdir -p app/build/outputs/sign-github app/build/outputs/sign-fdroid
+          cp app/build/outputs/apk/github/release/app-github-release-unsigned.apk app/build/outputs/sign-github/app-github-release.apk
+          cp app/build/outputs/apk/fdroid/release/app-fdroid-release-unsigned.apk app/build/outputs/sign-fdroid/app-fdroid-release.apk
 
-      - name: Sign App
-        id: sign_app
+      - name: Sign GitHub App
+        id: sign_github
         uses: ilharp/sign-android-release@v2
         with:
-          releaseDir: app/build/outputs
+          releaseDir: app/build/outputs/sign-github
+          signingKey: ${{ secrets.ANDROID_KEYSTORE }}
+          keyAlias: ${{ secrets.KEY_ALIAS }}
+          keyStorePassword: ${{ secrets.KEYSTORE_PASSWORD }}
+          keyPassword: ${{ secrets.KEY_PASSWORD }}
+
+      - name: Sign F-Droid App
+        id: sign_fdroid
+        uses: ilharp/sign-android-release@v2
+        with:
+          releaseDir: app/build/outputs/sign-fdroid
           signingKey: ${{ secrets.ANDROID_KEYSTORE }}
           keyAlias: ${{ secrets.KEY_ALIAS }}
           keyStorePassword: ${{ secrets.KEYSTORE_PASSWORD }}
@@ -53,14 +65,21 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: tspigotradio-debug
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: app/build/outputs/apk/github/debug/app-github-debug.apk
           archive: false
 
       - name: upload release apk
         uses: actions/upload-artifact@v7
         with:
           name: tspigotradio-release
-          path: app/build/outputs/app-release-signed.apk
+          path: app/build/outputs/sign-github/app-github-release-signed.apk
+          archive: false
+
+      - name: upload fdroid release apk
+        uses: actions/upload-artifact@v7
+        with:
+          name: tspigotradio-fdroid-release
+          path: app/build/outputs/sign-fdroid/app-fdroid-release-signed.apk
           archive: false
           
       # ?????????????

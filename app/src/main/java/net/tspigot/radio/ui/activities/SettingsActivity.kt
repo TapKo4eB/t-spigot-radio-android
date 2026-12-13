@@ -132,6 +132,7 @@ class SettingsActivity : ComponentActivity() {
     }
 
     private fun handleUpdateDownloadClick(updateState: UpdateState) {
+        if (!BuildConfig.ENABLE_SELF_UPDATE) return
         val ready = updateState.downloadStatus is UpdateDownloadStatus.ReadyToInstall
         if (!ready &&
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
@@ -158,7 +159,8 @@ private fun SettingsScreen(
     onCheckForUpdates: () -> Unit,
     onDownloadOrInstallUpdate: () -> Unit,
     onBack: () -> Unit,
-    versionName: String = BuildConfig.VERSION_NAME
+    versionName: String = BuildConfig.VERSION_NAME,
+    enableSelfUpdate: Boolean = BuildConfig.ENABLE_SELF_UPDATE,
 ) {
     val chatName = state.chatName
     var showDialog by rememberSaveable { mutableStateOf(false) }
@@ -263,13 +265,15 @@ private fun SettingsScreen(
                 )
             }
 
-            item { SettingsGroupHeader(stringResource(R.string.settings_group_updates)) }
-            item {
-                UpdateSettingsItem(
-                    updateState = state.updateState,
-                    onCheckForUpdates = onCheckForUpdates,
-                    onDownloadOrInstallUpdate = onDownloadOrInstallUpdate
-                )
+            if (enableSelfUpdate) {
+                item { SettingsGroupHeader(stringResource(R.string.settings_group_updates)) }
+                item {
+                    UpdateSettingsItem(
+                        updateState = state.updateState,
+                        onCheckForUpdates = onCheckForUpdates,
+                        onDownloadOrInstallUpdate = onDownloadOrInstallUpdate
+                    )
+                }
             }
 
             item { SettingsGroupHeader(stringResource(R.string.settings_group_customize)) }
@@ -913,7 +917,8 @@ private fun SettingsScreenUpdateAvailablePreview() {
             onCheckForUpdates = {},
             onDownloadOrInstallUpdate = {},
             onBack = {},
-            versionName = "0.0.15"
+            versionName = "0.0.15",
+            enableSelfUpdate = true
         )
     }
 }
