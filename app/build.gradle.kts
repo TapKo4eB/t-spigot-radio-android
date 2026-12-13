@@ -34,6 +34,12 @@ android {
         compose = true
         buildConfig = true
     }
+    dependenciesInfo {
+        // Disables dependency metadata when building APKs (required for F-Droid).
+        includeInApk = false
+        // Disables dependency metadata when building Android App Bundles.
+        includeInBundle = false
+    }
 }
 
 dependencies {
