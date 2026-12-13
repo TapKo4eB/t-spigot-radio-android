@@ -5,9 +5,30 @@
 imagine an app, and you can listen MUSIC in it.<br>
 of course its just a single internet radiostation, but who cares?
 
+## Features
+- Live audio streaming with background Media3 playback controls and home screen widget
+- Built-in live WebSocket chat with optional Text-to-Speech
+- Track history, song bookmarks, and configurable cover art providers
+- Optional custom radio stream and chat URLs
 
-# give me download, NOW!
-can't do. still in pre-release. but you can go grab an artifact from latest commit ci if you are smart enough
+## Download
+Download signed release APKs from [GitHub Releases](https://github.com/TapKo4eB/t-spigot-radio-android/releases):
+- `tspigotradio-v*.apk` — standard GitHub build (includes in-app update checker)
+- `tspigotradio-fdroid-v*.apk` — F-Droid flavor (no in-app self-updater)
 
-# how 2 building
-download android studio, pull project, build.
+## Building
+Requires JDK 21 and the Android SDK (`ANDROID_HOME` or `local.properties`).
+
+```bash
+# Build F-Droid flavor release APK
+./gradlew assembleFdroidRelease
+
+# Build GitHub flavor release APK
+./gradlew assembleGithubRelease
+
+# Run unit tests and lint
+./gradlew testGithubDebugUnitTest testFdroidDebugUnitTest lintGithubDebug lintFdroidDebug
+```
+
+## License
+Licensed under the [MIT License](LICENSE).
